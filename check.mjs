@@ -16,7 +16,7 @@ function git(args, maxBuffer = 64 * 1024) {
     stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function readFastlaneMetadata(commit, settings) {
+function readFastlaneMetadata(commit, settings, sources) {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu.test(commit)) {
     throw new Error('Fastlane mode requires full Git commit IDs.');
   }
@@ -40,6 +40,7 @@ function readFastlaneMetadata(commit, settings) {
     const file = candidates.find(path => modes.has(path));
     if (!file) throw new Error('Fastlane metadata is incomplete at ' + commit.slice(0,12) + ': ' + candidates[0]);
     if (!['100644','100755'].includes(modes.get(file))) throw new Error('Expected a committed text file at ' + file);
+    if (sources) sources.push(file);
     return [field, git(['show', commit + ':' + file]).trim()];
   }));
 }
@@ -111,8 +112,9 @@ async function review() {
       '   or: node check.mjs BASE_COMMIT CANDIDATE_COMMIT SCOPE.json --fastlane [--evidence SAVED.json]');
   }
   const scope = await readJson(scopePath);
+  const sources = [];
   const [before,after] = fastlane
-    ? [readFastlaneMetadata(beforePath,scope.fastlane),preflight ? null : readFastlaneMetadata(afterPath,scope.fastlane)]
+    ? [readFastlaneMetadata(beforePath,scope.fastlane,preflight ? sources : undefined),preflight ? null : readFastlaneMetadata(afterPath,scope.fastlane)]
     : await Promise.all([readJson(beforePath),readJson(afterPath)]);
   const app = new URL(scope.appUrl);
   const appId = /\/id(\d+)\/?$/.exec(app.pathname)?.[1];
@@ -134,7 +136,7 @@ async function review() {
       keyword, missingTokens: [...new Set(words(keyword).filter(word => !baseline.has(word)))]
     }));
     const ready = coverage.every(row => !row.missingTokens.length);
-    output({ result: ready ? 'setup-ready' : 'setup-incomplete', country, appId, coverage });
+    output({ result: ready ? 'setup-ready' : 'setup-incomplete', country, appId, coverage, sources });
     return ready ? 0 : 2;
   }
   const proposal = metadataTokens(after);

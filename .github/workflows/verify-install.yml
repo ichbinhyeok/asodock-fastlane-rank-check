@@ -1,0 +1,20 @@
+name: Verify one-file install
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.2.1
+        with:
+          app_id: '1499198946'
+          country: US
+          keywords: |
+            daily planner

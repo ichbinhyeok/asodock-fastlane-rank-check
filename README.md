@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.2.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.2.1
         with:
           app_id: '1499198946'
           country: US
@@ -33,8 +33,8 @@ jobs:
             daily planner
 ```
 
-1. Commit to your default branch. Go to **Actions → App Store keyword review → Run workflow**. The summary shows **Covered** or the exact missing words for each phrase. This setup check makes no rank request and posts no comment. It checks local coverage only. Verify the app ID and storefront yourself.
-2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Checks**. Only phrases that lose coverage are sent to ASODock with the public listing and country. Use public phrases only.
+1. Commit to your default branch. Go to **Actions → App Store keyword review → Run workflow**. The summary lists the three files it actually read, including any fallback to `default/`. Check the paths first, then look for **Covered** or the missing words for each phrase. This setup check makes no rank request and posts no comment. It checks local coverage only. Verify the app ID and storefront yourself.
+2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Actions → App Store keyword review**. Only phrases that lose coverage are sent to ASODock with the public listing and country. Use public phrases only.
 3. Want the result on the PR itself? Add `pull-requests: write` alongside `contents: read`, then add `token: ${{ github.token }}` alongside `app_id`. Fork PRs still use the summary.
 
 ## What changes trigger a lookup?
@@ -57,7 +57,7 @@ In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-che
 
 ## Already using a scope file?
 
-Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.1/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.1/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
 
 ```json
 {

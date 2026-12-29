@@ -148,6 +148,7 @@ export function setupReport(review) {
       lines.push('| ' + markdown(keyword) + ' | ' +
         (missingTokens.length ? 'Missing: ' + markdown(missingTokens.join(', ')) : 'Covered') + ' |');
     }
+    lines.push('', '**Files used for this check**', '', ...review.sources.map(file => '- ' + markdown(file)));
     lines.push('', review.result === 'setup-ready'
       ? 'Ready. Open a metadata pull request to check any phrase that loses a word.'
       : 'Only fully covered phrases can lose coverage. Check the missing words, locale and phrase list, then run setup again.');
@@ -178,8 +179,10 @@ async function compare(base, candidate, scopePath, cwd, inline, preflight = fals
     await writeFile(config, scope, 'utf8');
     const args = [checker, base, candidate, config, '--fastlane'];
     if (preflight) args.push('--preflight');
+    const childEnv = { ...process.env };
+    delete childEnv.INPUT_TOKEN;
     const result = spawnSync(process.execPath, args,
-      { cwd, encoding: 'utf8', timeout: 70_000, maxBuffer: 64 * 1024 });
+      { cwd, env: childEnv, encoding: 'utf8', timeout: 70_000, maxBuffer: 64 * 1024 });
     if (result.error) throw result.error;
     if (![0, 1, 2].includes(result.status) || !result.stdout) throw new Error('The metadata checker did not return a review.');
     return JSON.parse(result.stdout);

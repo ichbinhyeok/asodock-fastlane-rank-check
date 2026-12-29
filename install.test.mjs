@@ -76,6 +76,9 @@ test('manual installation check uses Git fallback files without any lookup or co
     assert.equal(x.code,0,x.stderr+x.summary);
     assert.equal(x.result,'result=setup-ready');
     assert.match(x.summary,/daily planner \| Covered/);
+    assert.ok(x.summary.includes('fastlane/metadata/default/name.txt'));
+    assert.ok(x.summary.includes('fastlane/metadata/en-US/subtitle.txt'));
+    assert.ok(x.summary.includes('fastlane/metadata/en-US/keywords.txt'));
     assert.doesNotMatch(x.summary,/Sensitive|https:|#\d/);
     assert.deepEqual(x.calls,[]);
   }

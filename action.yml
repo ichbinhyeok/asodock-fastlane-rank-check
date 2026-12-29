@@ -1,5 +1,5 @@
 name: ASODock Fastlane Rank Check
-description: App Store Optimization (ASO) tools for Fastlane metadata. Check iOS keyword rank and flag missing keywords in pull requests.
+description: App Store Optimization (ASO) tools for Fastlane metadata. See App Store keyword rank before a PR removes keywords.
 branding:
   icon: 'trending-up'
   color: 'blue'

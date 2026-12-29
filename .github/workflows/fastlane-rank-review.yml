@@ -8,14 +8,26 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 concurrency:
   group: asodock-fastlane-rank-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
+  setup:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1
   review:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
