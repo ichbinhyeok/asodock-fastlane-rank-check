@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const [beforePath, afterPath, scopePath, ...options] = process.argv.slice(2);
 const API = 'https://asodock.com/api/v1/public/ranks';
@@ -51,12 +52,19 @@ function metadataTokens(metadata) {
 }
 
 async function storefrontEvidence(scope, keywords) {
-  const response = await fetch(API, {
+  const request = () => fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ appUrl: scope.appUrl, country: scope.country, keywords }),
-    signal: AbortSignal.timeout(20_000)
+    body: JSON.stringify({ appUrl: scope.appUrl, country: scope.country, keywords, appleCatalogFallback: true }),
+    signal: AbortSignal.timeout(15_000)
   });
+  let response = await request();
+  const delaySeconds = Number(response.headers.get('Retry-After'));
+  if (response.status === 429 && Number.isInteger(delaySeconds) && delaySeconds >= 1 && delaySeconds <= 10) {
+    await response.body?.cancel();
+    await delay(delaySeconds * 1000);
+    response = await request();
+  }
   const result = await response.json();
   if (!response.ok && !Array.isArray(result?.observations)) {
     const retry = response.headers.get('Retry-After') ?? result?.retryAfterSeconds;
@@ -100,12 +108,23 @@ async function review() {
     output({ result: 'no-covered-term-lost', country, checks: [] });
     return 0;
   }
-  const evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, checks.map(check => check.keyword));
+  let evidence;
+  try {
+    evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, checks.map(check => check.keyword));
+  } catch (error) {
+    output({
+      result: 'ranking-evidence-needs-review', appId, country, error: error.message,
+      checks: checks.map(check => ({ ...check, rank: null, dataStatus: 'lookup-unavailable' }))
+    });
+    return 2;
+  }
   if (evidence?.id !== appId || evidence?.store !== 'ios' || evidence?.country !== country || !Array.isArray(evidence.observations)) {
     throw new Error('Evidence does not match the iOS app and country in the scope.');
   }
   const results = checks.map(check => {
-    const observation = evidence.observations.find(row => row.keyword === check.keyword);
+    const primary = evidence.observations.find(row => row.keyword === check.keyword);
+    const fallback = ['retained', 'catalog'].includes(primary?.fallback) ? primary[primary.fallback] : null;
+    const observation = fallback?.dataStatus === 'observed' && primary.dataStatus !== 'observed' ? fallback : primary;
     const observed = observation?.dataStatus === 'observed';
     const validRank = observed && Number.isInteger(observation.rank) && observation.rank > 0 &&
       Number.isInteger(observation.observedDepth) && observation.observedDepth >= observation.rank &&
@@ -114,7 +133,8 @@ async function review() {
     return {
       ...check, rank, dataStatus: observed && !validRank ? 'invalid-observation' : (observation?.dataStatus ?? 'missing'),
       source: observation?.source ?? null,
-      checkedAt: observation?.checkedAt ?? null, observedDepth: observation?.observedDepth ?? null
+      checkedAt: observation?.checkedAt ?? null, observedDepth: observation?.observedDepth ?? null,
+      basis: observation?.basis ?? null
     };
   });
   const ranked = results.some(row => row.rank !== null);

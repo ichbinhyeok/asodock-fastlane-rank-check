@@ -25,7 +25,7 @@ Update the workflow's path filters if your metadata or scope files live elsewher
 
 ## What reviewers see
 
-- The exact search term, missing words, storefront, observed position and result depth, source, and UTC observation time. Unavailable evidence is labeled as such.
+- The exact search term, missing words, storefront, observed position and result depth, source, and UTC observation time. The report labels cached or retained readings. When the App Store web check cannot observe the app, it can show a separately sourced iTunes Search position if available.
 - One bot comment, updated as the PR changes. If a later edit restores coverage, an existing comment records that. For fork PRs the report is in the workflow run summary, where it works without a write token.
 - Advisory by default. Set `fail_on_ranked_removal: 'true'` on the action step to make an observed ranked removal fail the check.
 
