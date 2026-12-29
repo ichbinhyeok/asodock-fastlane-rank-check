@@ -1,0 +1,143 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFile, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const marker = '<!-- asodock-fastlane-rank-review -->';
+const bot = 'github-actions[bot]';
+const checker = fileURLToPath(new URL('./check.mjs', import.meta.url));
+const noLoss = 'no-covered-term-lost';
+const ranked = 'ranked-term-needs-review';
+const unavailable = 'ranking-evidence-needs-review';
+
+function markdown(value) {
+  return String(value ?? '—').replace(/[\r\n]+/g, ' ')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/[@|*\x60_\[\]\\]/g, char => '&#' + char.charCodeAt(0) + ';');
+}
+
+export function report(review, runUrl) {
+  const lines = [marker, '### ASODock Fastlane rank review', ''];
+  if (review.result === noLoss) {
+    lines.push('No protected term lost coverage across the candidate title, subtitle and keyword field.');
+  } else if (!review.checks?.length) {
+    lines.push('The review could not obtain verified storefront evidence.',
+      '', markdown(review.error ?? 'No observation was returned.'));
+  } else {
+    lines.push('**iOS App Store · ' + markdown(review.country) + ' · app ID ' + markdown(review.appId) + '**', '',
+      review.result === ranked
+        ? 'Review the missing metadata words before merging.'
+        : 'A protected term lost coverage, and the lookup did not return a verified position.',
+      '', '| Search term | Missing metadata words | Observed position | Source | Observed at (UTC) |',
+      '| --- | --- | --- | --- | --- |');
+    for (const row of review.checks) {
+      const position = row.rank !== null
+        ? '#' + row.rank + ' of ' + row.observedDepth + ' results'
+        : 'Unavailable (' + markdown(row.dataStatus) + ')';
+      lines.push('| ' + [markdown(row.keyword), markdown(row.missingTokens.join(', ')),
+        position, markdown(row.source), markdown(row.checkedAt)].join(' | ') + ' |');
+    }
+    lines.push('', 'The position describes a public storefront observation. The metadata proposal has no measured rank yet.');
+  }
+  lines.push('', '[Workflow run](' + runUrl + ') · [ASODock](https://asodock.com)', '');
+  return lines.join('\n');
+}
+
+export function canComment(event, repository, token) {
+  return Boolean(token && event.pull_request.head.repo?.full_name === repository);
+}
+
+export async function publishComment({ request, number, body, hasFinding }) {
+  const issueComments = '/issues/' + number + '/comments';
+  for (let page = 1; ; page++) {
+    const comments = await request(issueComments + '?per_page=100&page=' + page);
+    const existing = comments.find(comment => comment.user?.login === bot && comment.body?.startsWith(marker + '\n'));
+    if (existing) {
+      if (existing.body !== body) {
+        await request('/issues/comments/' + existing.id, 'PATCH', { body });
+      }
+      return;
+    }
+    if (comments.length < 100) break;
+  }
+  if (hasFinding) await request(issueComments, 'POST', { body });
+}
+
+function githubRequest(env, token) {
+  const root = env.GITHUB_API_URL + '/repos/' + env.GITHUB_REPOSITORY;
+  return async (endpoint, method = 'GET', body) => {
+    const response = await fetch(root + endpoint, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!response.ok) throw new Error('GitHub PR comments returned HTTP ' + response.status + '.');
+    return response.json();
+  };
+}
+
+async function compare(base, candidate, scopePath, cwd) {
+  if (![base, candidate].every(sha => typeof sha === 'string' && /^[a-f0-9]{40}$/.test(sha))) {
+    throw new Error('Check out the default pull_request merge commit and fetch its base.');
+  }
+  if (scopePath.split('/').some(part => !part || part === '.' || part === '..') || /[:\\\x00-\x1f]/u.test(scopePath)) {
+    throw new Error('scope_path must be a repository-relative file path.');
+  }
+  const gitOptions = { cwd, encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024, stdio: ['ignore', 'pipe', 'pipe'] };
+  let scope;
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', base, candidate], gitOptions);
+    scope = execFileSync('git', ['show', base + ':' + scopePath], gitOptions);
+  } catch {
+    return { result: unavailable, error: 'Check out the PR merge commit with its base, and commit ' + scopePath + ' to the base branch.' };
+  }
+  const temp = await mkdtemp(join(tmpdir(), 'asodock-rank-'));
+  const config = join(temp, 'scope.json');
+  try {
+    await writeFile(config, scope, 'utf8');
+    const result = spawnSync(process.execPath, [checker, base, candidate, config, '--fastlane'],
+      { cwd, encoding: 'utf8', timeout: 40_000, maxBuffer: 64 * 1024 });
+    if (result.error) throw result.error;
+    if (![0, 1, 2].includes(result.status) || !result.stdout) throw new Error('The metadata checker did not return a review.');
+    return JSON.parse(result.stdout);
+  } finally {
+    await rm(config, { force: true });
+    await rmdir(temp);
+  }
+}
+
+async function main(env) {
+  if (env.GITHUB_EVENT_NAME !== 'pull_request') {
+    throw new Error('Run this action on the pull_request event.');
+  }
+  const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, 'utf8'));
+  const pr = event.pull_request;
+  if (!Number.isInteger(pr?.number) || pr.number <= 0) throw new Error('No GitHub pull request was found.');
+  const review = await compare(pr.base.sha, env.GITHUB_SHA,
+    env.INPUT_SCOPE_PATH?.trim() || 'aso/rank-scope.json', env.GITHUB_WORKSPACE);
+  const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID);
+  await appendFile(env.GITHUB_STEP_SUMMARY, body);
+  await appendFile(env.GITHUB_OUTPUT, 'result=' + review.result + '\n');
+
+  const token = env.INPUT_TOKEN?.trim();
+  if (canComment(event, env.GITHUB_REPOSITORY, token)) {
+    await publishComment({ request: githubRequest(env, token), number: pr.number, body, hasFinding: review.result !== noLoss });
+  }
+  if (review.result === ranked && env.INPUT_FAIL_ON_RANKED_REMOVAL?.trim() === 'true') {
+    throw new Error('A removed protected term has a storefront observation. See the review summary.');
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.env).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

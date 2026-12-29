@@ -1,0 +1,27 @@
+name: Fastlane rank review
+on:
+  pull_request:
+    paths:
+      - 'fastlane/metadata/**'
+      - 'aso/rank-scope.json'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: asodock-fastlane-rank-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1
+        with:
+          token: ${{ github.token }}

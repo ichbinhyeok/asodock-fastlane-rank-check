@@ -1,0 +1,18 @@
+name: ASODock Fastlane Rank Check
+description: Show App Store rank evidence on pull requests that remove protected Fastlane metadata terms.
+inputs:
+  token:
+    description: Repository GitHub token with pull-requests write permission for same-repo comments.
+    required: false
+  scope_path:
+    description: Path to the protected App Store terms and storefront in the PR base commit.
+    default: aso/rank-scope.json
+  fail_on_ranked_removal:
+    description: Fail the step when a removed term has an observed rank.
+    default: 'false'
+outputs:
+  result:
+    description: Review result identifier for subsequent workflow steps.
+runs:
+  using: node24
+  main: action.mjs

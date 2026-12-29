@@ -1,0 +1,134 @@
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+
+const [beforePath, afterPath, scopePath, ...options] = process.argv.slice(2);
+const API = 'https://asodock.com/api/v1/public/ranks';
+const fields = ['title', 'subtitle', 'keywordField'];
+const output = result => console.log(JSON.stringify(result, null, 2));
+const readJson = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/u, ''));
+const words = value => value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+
+const fastlaneNames = { title: 'name.txt', subtitle: 'subtitle.txt', keywordField: 'keywords.txt' };
+
+function git(args, maxBuffer = 64 * 1024) {
+  return execFileSync('git', ['--literal-pathspecs', ...args], { encoding: 'utf8', timeout: 5000, maxBuffer,
+    stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function readFastlaneMetadata(commit, settings) {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu.test(commit)) {
+    throw new Error('Fastlane mode requires full Git commit IDs.');
+  }
+  git(['rev-parse', '--verify', '--end-of-options', commit + '^{commit}']);
+  const { locale = 'en-US', metadataPath = 'fastlane/metadata' } = settings ?? {};
+  const root = typeof metadataPath === 'string' ? metadataPath.replace(/\/+$/u, '') : '';
+  if (typeof locale !== 'string' || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/iu.test(locale) ||
+      typeof metadataPath !== 'string' || /[:\\\x00-\x1f]/u.test(root) ||
+      root.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error('Use a Fastlane locale and a repository-relative metadata directory.');
+  }
+  const options = Object.entries(fastlaneNames).map(([field, filename]) =>
+    [field, [root + '/' + locale + '/' + filename, root + '/default/' + filename]]);
+  const paths = options.flatMap(([, candidates]) => candidates);
+  const entries = git(['ls-tree', '-rz', '--full-tree', commit, '--', ...paths]).split('\0').filter(Boolean);
+  const modes = new Map(entries.map(entry => {
+    const [metadata, path] = entry.split('\t');
+    return [path, metadata.split(' ')[0]];
+  }));
+  return Object.fromEntries(options.map(([field, candidates]) => {
+    const file = candidates.find(path => modes.has(path));
+    if (!file) throw new Error('Fastlane metadata is incomplete at ' + commit.slice(0,12) + ': ' + candidates[0]);
+    if (!['100644','100755'].includes(modes.get(file))) throw new Error('Expected a committed text file at ' + file);
+    return [field, git(['show', commit + ':' + file]).trim()];
+  }));
+}
+
+function metadataTokens(metadata) {
+  if (!fields.every(field => typeof metadata?.[field] === 'string')) {
+    throw new Error('Metadata must supply title, subtitle and keywordField as strings.');
+  }
+  return new Set(fields.flatMap(field => words(metadata[field])));
+}
+
+async function storefrontEvidence(scope, keywords) {
+  const response = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ appUrl: scope.appUrl, country: scope.country, keywords }),
+    signal: AbortSignal.timeout(20_000)
+  });
+  const result = await response.json();
+  if (!response.ok && !Array.isArray(result?.observations)) {
+    const retry = response.headers.get('Retry-After') ?? result?.retryAfterSeconds;
+    throw new Error('Public rank lookup returned HTTP ' + response.status +
+      (retry ? '. Retry after ' + retry + ' seconds.' : '.'));
+  }
+  return result;
+}
+
+async function review() {
+  const fastlane = options[0] === '--fastlane';
+  const [option,evidencePath,...extra] = fastlane ? options.slice(1) : options;
+  if (!beforePath || !afterPath || !scopePath || (option && (option !== '--evidence' || !evidencePath)) || extra.length) {
+    throw new Error('Usage: node check.mjs BEFORE.json AFTER.json SCOPE.json [--evidence SAVED.json]\n' +
+      '   or: node check.mjs BASE_COMMIT CANDIDATE_COMMIT SCOPE.json --fastlane [--evidence SAVED.json]');
+  }
+  const scope = await readJson(scopePath);
+  const [before,after] = fastlane
+    ? [readFastlaneMetadata(beforePath,scope.fastlane),readFastlaneMetadata(afterPath,scope.fastlane)]
+    : await Promise.all([readJson(beforePath),readJson(afterPath)]);
+  const app = new URL(scope.appUrl);
+  const appId = /\/id(\d+)\/?$/.exec(app.pathname)?.[1];
+  const { country, protectedKeywords } = scope;
+  if (app.protocol !== 'https:' || app.host !== 'apps.apple.com' || app.username || app.password || !appId ||
+      typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
+    throw new Error('Use a public iOS App Store URL and a two-letter uppercase country.');
+  }
+  if (!Array.isArray(protectedKeywords) || protectedKeywords.length < 1 || protectedKeywords.length > 5 ||
+      !protectedKeywords.every(term => typeof term === 'string' && term === term.trim() && term.length <= 80 &&
+        !/[\r\n]/u.test(term) && words(term).length)) {
+    throw new Error('Provide one to five trimmed, nonempty exact phrases in protectedKeywords.');
+  }
+  const baseline = metadataTokens(before);
+  const proposal = metadataTokens(after);
+  const checks = [...new Set(protectedKeywords.map(term => term.toLowerCase()))].flatMap(keyword => {
+    const tokens = words(keyword);
+    const missingTokens = [...new Set(tokens.filter(word => !proposal.has(word)))];
+    return tokens.every(word => baseline.has(word)) && missingTokens.length ? [{ keyword, missingTokens }] : [];
+  });
+  if (!checks.length) {
+    output({ result: 'no-covered-term-lost', country, checks: [] });
+    return 0;
+  }
+  const evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, checks.map(check => check.keyword));
+  if (evidence?.id !== appId || evidence?.store !== 'ios' || evidence?.country !== country || !Array.isArray(evidence.observations)) {
+    throw new Error('Evidence does not match the iOS app and country in the scope.');
+  }
+  const results = checks.map(check => {
+    const observation = evidence.observations.find(row => row.keyword === check.keyword);
+    const observed = observation?.dataStatus === 'observed';
+    const validRank = observed && Number.isInteger(observation.rank) && observation.rank > 0 &&
+      Number.isInteger(observation.observedDepth) && observation.observedDepth >= observation.rank &&
+      typeof observation.source === 'string' && observation.source.trim() && Number.isFinite(Date.parse(observation.checkedAt));
+    const rank = validRank ? observation.rank : null;
+    return {
+      ...check, rank, dataStatus: observed && !validRank ? 'invalid-observation' : (observation?.dataStatus ?? 'missing'),
+      source: observation?.source ?? null,
+      checkedAt: observation?.checkedAt ?? null, observedDepth: observation?.observedDepth ?? null
+    };
+  });
+  const ranked = results.some(row => row.rank !== null);
+  output({
+    result: ranked ? 'ranked-term-needs-review' : 'ranking-evidence-needs-review',
+    appId, country, evidence: evidencePath ? 'saved' : 'public-api', checks: results,
+    ...(evidence.retryAfterSeconds > 0 ? { retryAfterSeconds: evidence.retryAfterSeconds } : {})
+  });
+  return ranked ? 1 : 2;
+}
+
+try {
+  process.exitCode = await review();
+} catch (error) {
+  output({ result: 'ranking-evidence-needs-review', error: error.message });
+  process.exitCode = 2;
+}
