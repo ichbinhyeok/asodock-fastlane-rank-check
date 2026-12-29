@@ -23,6 +23,16 @@
         "privacyPolicyUrl": "https://example.com/privacy",
         "description": "Plan tasks.",
         "supportUrl": "https://example.com/support"
+      },
+      "fr-FR": {
+        "title": "Carnet",
+        "subtitle": "Agenda quotidien",
+        "keywords": [
+          "notes"
+        ],
+        "privacyPolicyUrl": "https://example.com/privacy",
+        "description": "Plan tasks.",
+        "supportUrl": "https://example.com/support"
       }
     }
   }
