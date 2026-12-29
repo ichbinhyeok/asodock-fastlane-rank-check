@@ -1,0 +1,29 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Structured",
+        "subtitle": "Daily Planner",
+        "keywords": [
+          "schedule",
+          "time block"
+        ],
+        "privacyPolicyUrl": "https://example.com/privacy",
+        "description": "Plan tasks.",
+        "supportUrl": "https://example.com/support"
+      },
+      "en-GB": {
+        "title": "Structured",
+        "subtitle": "Daily Planner",
+        "keywords": [
+          "schedule",
+          "time block"
+        ],
+        "privacyPolicyUrl": "https://example.com/privacy",
+        "description": "Plan tasks.",
+        "supportUrl": "https://example.com/support"
+      }
+    }
+  }
+}

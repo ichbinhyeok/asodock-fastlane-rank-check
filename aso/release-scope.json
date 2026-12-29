@@ -1,0 +1,153 @@
+{
+  "demonstration": true,
+  "reviews": [
+    {
+      "format": "fastlane",
+      "path": "fastlane/metadata",
+      "appUrl": "1499198946",
+      "locales": {
+        "en-US": {
+          "country": "US",
+          "keywords": [
+            "daily planner"
+          ],
+          "before": {
+            "store": "ios",
+            "id": "1499198946",
+            "country": "US",
+            "observations": [
+              {
+                "keyword": "daily planner",
+                "rank": 1,
+                "source": "Apple App Store web",
+                "dataStatus": "observed",
+                "observedDepth": 10,
+                "checkedAt": "2026-12-29T04:46:34.370Z"
+              }
+            ]
+          },
+          "shareApproved": [
+            "daily planner"
+          ]
+        }
+      },
+      "includeRecheckLinks": true
+    },
+    {
+      "format": "expo",
+      "path": "store.config.json",
+      "appUrl": "1499198946",
+      "locales": {
+        "en-US": {
+          "country": "US",
+          "keywords": [
+            "daily planner"
+          ],
+          "before": {
+            "store": "ios",
+            "id": "1499198946",
+            "country": "US",
+            "observations": [
+              {
+                "keyword": "daily planner",
+                "rank": 1,
+                "source": "Apple App Store web",
+                "dataStatus": "observed",
+                "observedDepth": 10,
+                "checkedAt": "2026-12-29T04:46:34.370Z"
+              }
+            ]
+          },
+          "shareApproved": [
+            "daily planner"
+          ]
+        },
+        "en-GB": {
+          "country": "GB",
+          "keywords": [
+            "daily planner"
+          ]
+        },
+        "fr-FR": {
+          "country": "FR",
+          "keywords": [
+            "agenda quotidien"
+          ]
+        }
+      },
+      "includeRecheckLinks": true
+    },
+    {
+      "format": "android",
+      "path": "fastlane/metadata/android",
+      "locales": {
+        "en-US": {
+          "country": "US",
+          "keywords": [
+            "daily planner"
+          ]
+        },
+        "es-MX": {
+          "country": "MX",
+          "keywords": [
+            "agenda diaria"
+          ]
+        },
+        "fr-FR": {
+          "country": "FR",
+          "keywords": [
+            "agenda quotidien"
+          ]
+        }
+      },
+      "includeRecheckLinks": false
+    },
+    {
+      "format": "fields",
+      "path": "historical-listing.json",
+      "appUrl": "6829855963",
+      "controls": true,
+      "locales": {
+        "en-US": {
+          "country": "US",
+          "keywords": [
+            "fasting app"
+          ],
+          "before": {
+            "store": "ios",
+            "country": "US",
+            "id": "6829855963",
+            "observations": [
+              {
+                "keyword": "fasting app",
+                "dataStatus": "observed",
+                "language": "en-US",
+                "source": "Apple App Store web",
+                "checkedAt": "2026-12-29T04:46:20.133Z",
+                "rank": 6,
+                "observedDepth": 11
+              }
+            ]
+          },
+          "after": {
+            "store": "ios",
+            "country": "US",
+            "id": "6829855963",
+            "observations": [
+              {
+                "keyword": "fasting app",
+                "dataStatus": "observed",
+                "language": "en-US",
+                "source": "Apple App Store web",
+                "checkedAt": "2026-12-29T13:56:59.896Z",
+                "rank": 8,
+                "observedDepth": 11
+              }
+            ]
+          },
+          "releaseUTC": "2026-12-29T05:06:49Z"
+        }
+      }
+    }
+  ]
+}
