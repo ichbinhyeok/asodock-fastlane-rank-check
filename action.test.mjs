@@ -130,3 +130,52 @@ test('uses direct Apple evidence with opt-in only on an ASODock service limit', 
   assert.equal(noOptIn.status, 2, noOptIn.stdout || noOptIn.stderr);
   assert.equal(JSON.parse(noOptIn.stdout).checks[0].rank, null);
 });
+
+const sample = {result:'ranked-term-needs-review', appId:'1499198946', country:'GB',
+  checks:[{keyword:'plan & work (day) + 일상', missingTokens:['plan'], rank:2,
+    source:'Apple App Store web', checkedAt:'2026-12-29T00:00:00Z', observedDepth:10}]};
+const run = 'https://github.com/example/project/actions/runs/1';
+const targets = body => [...body.matchAll(/\]\((https:\/\/asodock\.com\/tools\/[^)]+)\)/g)].map(m => new URL(m[1]));
+test('existing workflows do not put terms in URLs', () => {
+  assert.equal(targets(report(sample,run)).length,0);
+});
+test('opt-in links keep a single phrase and a normalized public listing per row', () => {
+  const second = { keyword:'night](@#|*', missingTokens:['night'], rank:null, dataStatus:'outside-depth' };
+  const text = report({...sample, checks:[sample.checks[0],second]},run,{includeLinks:true});
+  const urls=targets(text);
+  assert.equal(urls.length,2);
+  assert.ok(!text.includes('night](@'));
+  for (const [i,u] of urls.entries()){
+    assert.equal(u.origin+u.pathname,'https://asodock.com/tools/app-store-keyword-rank-checker');
+    assert.equal(u.searchParams.get('app'),'https://apps.apple.com/gb/app/id1499198946');
+    assert.equal(u.searchParams.get('country'),'GB');
+    assert.deepEqual(u.searchParams.getAll('keyword'),[i ? second.keyword : sample.checks[0].keyword]);
+    assert.deepEqual([...u.searchParams.keys()],['app','country','keyword','utm_source','utm_medium','utm_campaign']);
+    assert.equal(u.searchParams.get('utm_source'),'github');
+    assert.equal(u.searchParams.get('utm_medium'),'action');
+    assert.equal(u.searchParams.get('utm_campaign'),'rank_review');
+  }
+});
+test('no links for no loss, invalid app, missing scope, or malformed keyword',()=>{
+  for(const change of [{result:'no-covered-term-lost'},{appId:'1/2'}, {country:'USA'}, {checks:[]},
+    {checks:[{keyword:'a\nb',missingTokens:[],rank:null}]}]){
+    assert.equal(targets(report({...sample,...change},run,{includeLinks:true})).length,0);
+  }
+});
+test('an unavailable check can be retried without inventing a rank',()=>{
+  const msg=report({...sample,result:'ranking-evidence-needs-review',checks:[
+    {keyword:'daily planner',rank:null,dataStatus:'lookup-unavailable',missingTokens:['planner']}]},run,{includeLinks:true});
+  assert.equal(targets(msg).length,1);
+  assert.doesNotMatch(msg,/#\d/);
+});
+
+test('only the bundled Structured scope is marked as the example', () => {
+  const review = { ...sample, country: 'US', checks: [
+    { ...sample.checks[0], keyword: 'daily planner' }, sample.checks[0]
+  ] };
+  const links = input => targets(report(input, run, { includeLinks: true }));
+  assert.deepEqual(links(review).map(url => url.searchParams.get('sample')), ['1', null]);
+  for (const scope of [{ appId: '123456789' }, { country: 'CA' }]) {
+    assert.ok(links({ ...review, ...scope }).every(url => !url.searchParams.has('sample')));
+  }
+});

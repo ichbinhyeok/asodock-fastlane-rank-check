@@ -21,7 +21,25 @@ function markdown(value) {
     .replace(/[@|*\x60_\[\]\\]/g, char => '&#' + char.charCodeAt(0) + ';');
 }
 
-export function report(review, runUrl) {
+// Keep the comment useful even if the public lookup was unavailable.
+// Never include draft metadata, git identifiers or other protected phrases.
+function recheckUrl(review, keyword) {
+  const { country, appId } = review;
+  if (!/^[A-Z]{2}$/.test(country ?? '') || !/^\d+$/.test(appId ?? '') ||
+      typeof keyword !== 'string' || !keyword.trim() || keyword.length > 80 ||
+      /[\u0000-\u001f\u007f]/u.test(keyword)) return null;
+  const url = new URL('https://asodock.com/tools/app-store-keyword-rank-checker');
+  url.search = new URLSearchParams({
+    app: 'https://apps.apple.com/' + country.toLowerCase() + '/app/id' + appId,
+    country, keyword, utm_source: 'github', utm_medium: 'action', utm_campaign: 'rank_review'
+  }).toString();
+  if (appId === '1499198946' && country === 'US' && keyword === 'daily planner') {
+    url.searchParams.set('sample', '1');
+  }
+  return url.href;
+}
+
+export function report(review, runUrl, { includeLinks = false } = {}) {
   const lines = [marker, '### ASODock Fastlane rank review', ''];
   if (review.result === noLoss) {
     lines.push('No protected term lost coverage across the candidate title, subtitle and keyword field.');
@@ -43,6 +61,13 @@ export function report(review, runUrl) {
       const source = markdown(row.source) + (basis ? ' (' + basis + ')' : '');
       lines.push('| ' + [markdown(row.keyword), markdown(row.missingTokens.join(', ')),
         position, source, markdown(row.checkedAt)].join(' | ') + ' |');
+    }
+    if (includeLinks) {
+      const links = review.checks.flatMap(row => {
+        const url = recheckUrl(review, row.keyword);
+        return url ? ['- [Recheck “' + markdown(row.keyword) + '”](' + url + ')'] : [];
+      });
+      if (links.length) lines.push('', 'Open the public checker after release. Match sources before comparing positions.', '', ...links);
     }
     if (review.error) lines.push('', markdown(review.error));
     lines.push('', 'The position describes a public storefront observation. The metadata proposal has no measured rank yet.');
@@ -129,7 +154,8 @@ async function main(env) {
   if (!Number.isInteger(pr?.number) || pr.number <= 0) throw new Error('No GitHub pull request was found.');
   const review = await compare(pr.base.sha, env.GITHUB_SHA,
     env.INPUT_SCOPE_PATH?.trim() || 'aso/rank-scope.json', env.GITHUB_WORKSPACE);
-  const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID);
+  const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID,
+    { includeLinks: env.INPUT_INCLUDE_RECHECK_LINKS?.trim() === 'true' });
   await appendFile(env.GITHUB_STEP_SUMMARY, body);
   await appendFile(env.GITHUB_OUTPUT, 'result=' + review.result + '\n');
 

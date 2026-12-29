@@ -7,6 +7,10 @@ inputs:
   scope_path:
     description: Path to the protected App Store terms and storefront in the PR base commit.
     default: aso/rank-scope.json
+  include_recheck_links:
+    description: Add a public ASODock recheck URL with app ID, country and one affected term per link.
+    required: false
+    default: 'false'
   fail_on_ranked_removal:
     description: Fail the step when a removed term has an observed rank.
     default: 'false'
