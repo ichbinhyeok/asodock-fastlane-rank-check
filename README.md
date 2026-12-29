@@ -23,6 +23,8 @@ The default locale is `en-US`. The action reads `name.txt`, `subtitle.txt` and `
 
 Update the workflow's path filters if your metadata or scope files live elsewhere. Set the action input `scope_path` if you move the scope file.
 
+Set `"appleCatalogOnServiceLimit": true` in the scope to allow a direct [Apple iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) reading if ASODock exhausts its own lookup allowance. This opt-in sends the affected phrases and storefront code to Apple, and the review identifies this separate source. The action honors storefront rate limits.
+
 ## What reviewers see
 
 - The exact search term, missing words, storefront, observed position and result depth, source, and UTC observation time. The report labels cached or retained readings. When the App Store web check cannot observe the app, it can show a separately sourced iTunes Search position if available.

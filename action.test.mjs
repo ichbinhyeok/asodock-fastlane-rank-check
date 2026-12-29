@@ -56,11 +56,13 @@ test('only attempts a comment for a same-repo PR with a token', () => {
   assert.equal(canComment(event, 'owner/repo', ''), false);
 });
 
-test('honors a short Retry-After and preserves the separately sourced fallback rank', t => {
+function runChecker(t, mockFetch, response, scopeOptions = {}) {
   const temp = mkdtempSync(join(tmpdir(), 'asodock-test-'));
   const [before, after, config] = ['before.json', 'after.json', 'scope.json'].map(name => join(temp, name));
   const fixture = { title: 'Structured', subtitle: 'Daily Planner', keywordField: 'schedule,time block' };
-  const scope = { appUrl: 'https://apps.apple.com/us/app/id1499198946', country: 'US', protectedKeywords: ['daily planner'] };
+  const scope = {
+    appUrl: 'https://apps.apple.com/us/app/id1499198946', country: 'US', protectedKeywords: ['daily planner'], ...scopeOptions
+  };
   writeFileSync(before, JSON.stringify(fixture));
   writeFileSync(after, JSON.stringify({ ...fixture, subtitle: 'Daily Organizer' }));
   writeFileSync(config, JSON.stringify(scope));
@@ -68,6 +70,12 @@ test('honors a short Retry-After and preserves the separately sourced fallback r
     for (const path of [before, after, config]) unlinkSync(path);
     rmdirSync(temp);
   });
+  const preload = 'data:text/javascript,' + encodeURIComponent('(' + mockFetch + ')(' + JSON.stringify(response) + ')');
+  return spawnSync(process.execPath, ['--import', preload, 'check.mjs', before, after, config],
+    { encoding: 'utf8', timeout: 5000 });
+}
+
+test('honors a short Retry-After and preserves the separately sourced fallback rank', t => {
   const storefront = {
     id: '1499198946', store: 'ios', country: 'US', observations: [{
       keyword: 'daily planner', dataStatus: 'deferred', fallback: 'catalog',
@@ -86,9 +94,7 @@ test('honors a short Retry-After and preserves the separately sourced fallback r
       return Response.json(expected);
     };
   }
-  const preload = 'data:text/javascript,' + encodeURIComponent('(' + mockFetch + ')(' + JSON.stringify(storefront) + ')');
-  const child = spawnSync(process.execPath, ['--import', preload, 'check.mjs', before, after, config],
-    { encoding: 'utf8', timeout: 5000 });
+  const child = runChecker(t, mockFetch, storefront);
   assert.equal(child.status, 1, child.stdout || child.stderr);
   const review = JSON.parse(child.stdout);
   assert.deepEqual(review.checks[0], {
@@ -97,4 +103,30 @@ test('honors a short Retry-After and preserves the separately sourced fallback r
     observedDepth: 200, basis: 'retained-catalog'
   });
   assert.match(report(review, 'https://github.com/owner/repo/actions/runs/1'), /#3 of 200 results \| Apple iTunes Search \(retained\)/);
+});
+
+test('uses direct Apple evidence with opt-in only on an ASODock service limit', t => {
+  function mockFetch(retryScope) {
+    globalThis.fetch = async url => {
+      const target = new URL(url);
+      if (target.hostname === 'asodock.com') return Response.json({ retryScope }, { status: 429 });
+      if (target.hostname !== 'itunes.apple.com' || target.pathname !== '/search' ||
+        target.searchParams.get('term') !== 'daily planner' || target.searchParams.get('country') !== 'US') {
+        throw new Error('Unexpected rank lookup.');
+      }
+      return Response.json({ results: [{ trackId: 77 }, { trackId: 1499198946 }] });
+    };
+  }
+  const child = runChecker(t, mockFetch, 'service', { appleCatalogOnServiceLimit: true });
+  assert.equal(child.status, 1, child.stdout || child.stderr);
+  const [match] = JSON.parse(child.stdout).checks;
+  assert.equal(match.source, 'iTunes Search (direct)');
+  assert.equal(match.rank, 2);
+  assert.equal(match.observedDepth, 2);
+  const storeLimit = runChecker(t, mockFetch, 'store', { appleCatalogOnServiceLimit: true });
+  assert.equal(storeLimit.status, 2, storeLimit.stdout || storeLimit.stderr);
+  assert.equal(JSON.parse(storeLimit.stdout).checks[0].rank, null);
+  const noOptIn = runChecker(t, mockFetch, 'service');
+  assert.equal(noOptIn.status, 2, noOptIn.stdout || noOptIn.stderr);
+  assert.equal(JSON.parse(noOptIn.stdout).checks[0].rank, null);
 });

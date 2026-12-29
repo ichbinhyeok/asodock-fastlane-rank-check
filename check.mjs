@@ -51,7 +51,32 @@ function metadataTokens(metadata) {
   return new Set(fields.flatMap(field => words(metadata[field])));
 }
 
-async function storefrontEvidence(scope, keywords) {
+async function directCatalogEvidence(appId, country, keywords) {
+  const observations = [];
+  const signal = AbortSignal.timeout(15_000);
+  for (const keyword of keywords) {
+    const url = new URL('https://itunes.apple.com/search');
+    url.search = new URLSearchParams({ term: keyword, country, media: 'software', entity: 'software', limit: '200' });
+    const response = await fetch(url, { signal });
+    if (!response.ok) {
+      if (observations.length === 0) throw new Error('iTunes Search returned HTTP ' + response.status + '.');
+      break;
+    }
+    const { results } = await response.json();
+    if (!Array.isArray(results) || results.length > 200 || !results.every(row => Number.isSafeInteger(row?.trackId))) {
+      throw new Error('iTunes Search did not return a valid app result set.');
+    }
+    const index = results.findIndex(row => String(row.trackId) === appId);
+    observations.push({
+      keyword, rank: index === -1 ? null : index + 1,
+      dataStatus: index === -1 ? 'outside-observed-range' : 'observed',
+      source: 'iTunes Search (direct)', checkedAt: new Date().toISOString(), observedDepth: results.length
+    });
+  }
+  return { store: 'ios', id: appId, country, observations };
+}
+
+async function storefrontEvidence(scope, appId, keywords) {
   const request = () => fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -67,6 +92,9 @@ async function storefrontEvidence(scope, keywords) {
   }
   const result = await response.json();
   if (!response.ok && !Array.isArray(result?.observations)) {
+    if (response.status === 429 && result?.retryScope === 'service' && scope.appleCatalogOnServiceLimit === true) {
+      return directCatalogEvidence(appId, scope.country, keywords);
+    }
     const retry = response.headers.get('Retry-After') ?? result?.retryAfterSeconds;
     throw new Error('Public rank lookup returned HTTP ' + response.status +
       (retry ? '. Retry after ' + retry + ' seconds.' : '.'));
@@ -110,7 +138,7 @@ async function review() {
   }
   let evidence;
   try {
-    evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, checks.map(check => check.keyword));
+    evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, appId, checks.map(check => check.keyword));
   } catch (error) {
     output({
       result: 'ranking-evidence-needs-review', appId, country, error: error.message,

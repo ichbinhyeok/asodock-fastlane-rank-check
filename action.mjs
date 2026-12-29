@@ -110,7 +110,7 @@ async function compare(base, candidate, scopePath, cwd) {
   try {
     await writeFile(config, scope, 'utf8');
     const result = spawnSync(process.execPath, [checker, base, candidate, config, '--fastlane'],
-      { cwd, encoding: 'utf8', timeout: 55_000, maxBuffer: 64 * 1024 });
+      { cwd, encoding: 'utf8', timeout: 70_000, maxBuffer: 64 * 1024 });
     if (result.error) throw result.error;
     if (![0, 1, 2].includes(result.status) || !result.stdout) throw new Error('The metadata checker did not return a review.');
     return JSON.parse(result.stdout);
