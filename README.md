@@ -1,59 +1,77 @@
 # ASODock Fastlane Rank Check
 
-Catch App Store metadata edits that remove words from a search phrase you protect. When a pull request drops one of those words from the title, subtitle and keyword field combined, the action looks up the app's public storefront position and shows the evidence in the PR.
+Changing an iOS subtitle from **Daily Planner** to **Daily Organizer**? See the App Store keyword rank you should check before merging. No Apple credentials, Fastlane installation or ASODock account required.
 
-## See a real review
-
-[Open the example pull request](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889). In this demo, replacing “Daily Planner” with “Daily Organizer” drops the word “planner”. The cached US App Store web observation placed Structured at #1 of 10 on December 29, 2026 at 03:25 UTC. The edit was illustrative. We have no post-release result for it.
-
-[Run the same query in the public checker](https://asodock.com/tools/app-store-keyword-rank-checker?app=https%3A%2F%2Fapps.apple.com%2Fus%2Fapp%2Fid1499198946&country=US&keyword=daily+planner&sample=1&utm_source=github&utm_medium=readme&utm_campaign=rank_review). No Apple credentials are required. Check the source, time and result depth before comparing readings.
-
-[Compare my current and proposed listing](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review). Check the words locally in your browser, then download `rank-scope.json` for the next step.
+[See the real PR comment](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889) · [Compare a draft in your browser](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review)
 
 ## Install
 
-1. Copy [the workflow](.github/workflows/fastlane-rank-review.yml) into the same path in your repository.
-2. Create [aso/rank-scope.json](aso/rank-scope.json) with your public iOS App Store URL, a two-letter uppercase storefront code and one to five exact phrases under `protectedKeywords`. Commit the workflow and scope to your base branch before opening a metadata PR.
-3. Open a pull request after editing `fastlane/metadata`. Keep the default PR merge checkout and fetch depth of at least two.
+Save this as `.github/workflows/app-store-rank.yml`. Replace the public **app ID**, **country** and **phrase** with yours. This example reads `fastlane/metadata/en-US` with per-file fallback to `default`.
 
-The workflow calls `ichbinhyeok/asodock-fastlane-rank-check@v1` and uses your repository's built-in GitHub token for comments. There are no Apple or ASODock credentials to configure.
+```yaml
+name: App Store keyword review
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['fastlane/metadata/**']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.2.0
+        with:
+          app_id: '1499198946'
+          country: US
+          keywords: |
+            daily planner
+```
 
-The default locale is `en-US`. The action reads `name.txt`, `subtitle.txt` and `keywords.txt`, falling back to `default/` per file. Set `fastlane` in the scope if your Fastlane layout differs.
+1. Commit to your default branch. Go to **Actions → App Store keyword review → Run workflow**. The summary shows **Covered** or the exact missing words for each phrase. This setup check makes no rank request and posts no comment. It checks local coverage only. Verify the app ID and storefront yourself.
+2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Checks**. Only phrases that lose coverage are sent to ASODock with the public listing and country. Use public phrases only.
+3. Want the result on the PR itself? Add `pull-requests: write` alongside `contents: read`, then add `token: ${{ github.token }}` alongside `app_id`. Fork PRs still use the summary.
+
+## What changes trigger a lookup?
+
+| Edit | Result |
+| --- | --- |
+| Remove “planner” from the subtitle and keep it in the keyword field | Still covered. No lookup. |
+| Remove its last occurrence across all three fields | Look up “daily planner” and show the missing word, position, source, depth and time. |
+| The base listing already lacked “planner” | No new loss. The manual setup check flags the gap. |
+
+In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889), Structured ranked **#1 of 10** for “daily planner” in a cached US App Store web observation on December 29, 2026 at 03:25 UTC. The proposed edit was illustrative. There is no measured rank for that draft. [Recheck that public example](https://asodock.com/tools/app-store-keyword-rank-checker?app=https%3A%2F%2Fapps.apple.com%2Fus%2Fapp%2Fid1499198946&country=US&keyword=daily+planner&sample=1&utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+
+## Adapt the workflow
+
+- Enter one to five phrases, one per line, up to 80 characters each. Words can appear across different fields. The check ignores case, punctuation and word order. It does not infer synonyms or stemming.
+- For another locale, set `locale: fr-FR` and choose the corresponding storefront, for example `country: FR`. For a nested app, set `metadata_path: ios/fastlane/metadata` and update the paths filter to `ios/fastlane/metadata/**`.
+- Commit all three files in the chosen locale or `default/`. An empty field can be an empty text file. Keep the default PR merge checkout with at least two commits. Use trusted constants for the inputs and review workflow edits separately.
+- The manual run returns `setup-ready` or fails with `setup-incomplete`. A PR returns `no-covered-term-lost`, `ranked-term-needs-review` or `ranking-evidence-needs-review` in the `result` output. PR findings are advisory by default. Set `fail_on_ranked_removal: 'true'` to block on an observed position.
+- Missing or limited results are labeled. Compare readings from the same source and depth. The action can show a separate iTunes Search reading if App Store web evidence is unavailable. It never treats an unavailable position as zero.
+
+## Already using a scope file?
+
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.2.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
 
 ```json
 {
-  "appUrl": "https://apps.apple.com/us/app/structured-daily-planner/id1499198946",
+  "appUrl": "https://apps.apple.com/us/app/id1499198946",
   "country": "US",
   "protectedKeywords": ["daily planner"],
   "fastlane": { "locale": "en-US", "metadataPath": "fastlane/metadata" }
 }
 ```
 
-Update the workflow's path filters if your metadata or scope files live elsewhere. Set the action input `scope_path` if you move the scope file.
+Change `scope_path` and the workflow path filters if you move the file. A complete inline configuration replaces the default file. A custom path cannot be combined with inline inputs. To allow direct [Apple iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) only when ASODock reaches its service limit, add `"appleCatalogOnServiceLimit": true` in the file. This sends the affected phrases and country to Apple.
 
-Set `"appleCatalogOnServiceLimit": true` in the scope to allow a direct [Apple iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/Searching.html) reading if ASODock exhausts its own lookup allowance. This opt-in sends the affected phrases and storefront code to Apple, and the review identifies this separate source. The action honors storefront rate limits.
+## Recheck after release
 
-## What reviewers see
+Set `include_recheck_links: 'true'` on the action step to add a separate link per affected phrase. The default is **off**. Opening the checker fills in a public listing, country and one phrase. You decide when to run the check. The bundled Structured example is marked as a sample.
 
-- The exact search term, missing words, storefront, observed position and result depth, source, and UTC observation time. The report labels cached or retained readings. When the App Store web check cannot observe the app, it can show a separately sourced iTunes Search position if available.
-- One bot comment, updated as the PR changes. If a later edit restores coverage, an existing comment records that. For fork PRs the report is in the workflow run summary, where it works without a write token.
-- Advisory by default. Set `fail_on_ranked_removal: 'true'` on the action step to make an observed ranked removal fail the check.
-
-The workflow reads Fastlane metadata and the list of approved phrases from Git, without running Fastlane or your app code. It sends the public app URL, storefront code and affected phrases to [ASODock](https://asodock.com). Choose phrases you are comfortable sharing with that service. The comment is visible to anyone who can read the pull request.
-
-## Recheck a term after release
-
-Starting with v1.1.0, you can link each finding to its own search. The default is off. Set `include_recheck_links` on the workflow step, outside the scope file.
-
-```yaml
-- uses: ichbinhyeok/asodock-fastlane-rank-check@v1
-  with:
-    token: ${{ github.token }}
-    include_recheck_links: 'true'
-```
-
-Each link puts **one** affected phrase, the public app URL and country in a browser URL with static campaign tags. These may appear in browser history and server logs. Anyone who can read the summary or comment can see the link. Leave this off if the phrases should stay out of URLs. The bundled US “daily planner” example for Structured is marked as a sample.
-
-Open the link when the change is live, review the inputs, then run the check. Tracking is optional. A change from App Store web to iTunes Search is a change of source. Keep those readings separate.
-
-The included Fastlane metadata is a demo fixture. Its observed rank belongs to the real public app and storefront. A rank is evidence to consider when reviewing an edit. The effect of the proposed metadata on App Store rankings is unmeasured.
+The action reads committed files through Git without running your app or Fastlane. It sends no draft text or repository identifiers to ASODock. Anyone who can read a summary or comment can see its findings. A same-repository comment updates in place when coverage returns. Optional links can also put phrases in URLs, browser history and server logs.

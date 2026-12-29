@@ -105,13 +105,14 @@ async function storefrontEvidence(scope, appId, keywords) {
 async function review() {
   const fastlane = options[0] === '--fastlane';
   const [option,evidencePath,...extra] = fastlane ? options.slice(1) : options;
-  if (!beforePath || !afterPath || !scopePath || (option && (option !== '--evidence' || !evidencePath)) || extra.length) {
+  const preflight = fastlane && option === '--preflight' && beforePath === afterPath && !evidencePath;
+  if (!beforePath || !afterPath || !scopePath || (!preflight && option && (option !== '--evidence' || !evidencePath)) || extra.length) {
     throw new Error('Usage: node check.mjs BEFORE.json AFTER.json SCOPE.json [--evidence SAVED.json]\n' +
       '   or: node check.mjs BASE_COMMIT CANDIDATE_COMMIT SCOPE.json --fastlane [--evidence SAVED.json]');
   }
   const scope = await readJson(scopePath);
   const [before,after] = fastlane
-    ? [readFastlaneMetadata(beforePath,scope.fastlane),readFastlaneMetadata(afterPath,scope.fastlane)]
+    ? [readFastlaneMetadata(beforePath,scope.fastlane),preflight ? null : readFastlaneMetadata(afterPath,scope.fastlane)]
     : await Promise.all([readJson(beforePath),readJson(afterPath)]);
   const app = new URL(scope.appUrl);
   const appId = /\/id(\d+)\/?$/.exec(app.pathname)?.[1];
@@ -126,8 +127,18 @@ async function review() {
     throw new Error('Provide one to five trimmed, nonempty exact phrases in protectedKeywords.');
   }
   const baseline = metadataTokens(before);
+  const phrases = [...new Set(protectedKeywords.map(term => term.toLowerCase()))];
+  if (preflight) {
+    // A dry run reads just the selected commit. Never make a request or output draft text.
+    const coverage = phrases.map(keyword => ({
+      keyword, missingTokens: [...new Set(words(keyword).filter(word => !baseline.has(word)))]
+    }));
+    const ready = coverage.every(row => !row.missingTokens.length);
+    output({ result: ready ? 'setup-ready' : 'setup-incomplete', country, appId, coverage });
+    return ready ? 0 : 2;
+  }
   const proposal = metadataTokens(after);
-  const checks = [...new Set(protectedKeywords.map(term => term.toLowerCase()))].flatMap(keyword => {
+  const checks = phrases.flatMap(keyword => {
     const tokens = words(keyword);
     const missingTokens = [...new Set(tokens.filter(word => !proposal.has(word)))];
     return tokens.every(word => baseline.has(word)) && missingTokens.length ? [{ keyword, missingTokens }] : [];

@@ -1,5 +1,6 @@
 name: Fastlane rank review
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'fastlane/metadata/**'

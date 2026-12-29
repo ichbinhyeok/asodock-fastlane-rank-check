@@ -1,6 +1,24 @@
 name: ASODock Fastlane Rank Check
-description: Show App Store rank evidence on pull requests that remove protected Fastlane metadata terms.
+description: App Store Optimization (ASO) tools for Fastlane metadata. Check iOS keyword rank and flag missing keywords in pull requests.
+branding:
+  icon: 'trending-up'
+  color: 'blue'
 inputs:
+  app_id:
+    description: Numeric public iOS App Store ID. Set together with country and keywords instead of a scope file.
+    required: false
+  country:
+    description: Two-letter storefront code for inline setup, for example US.
+    required: false
+  keywords:
+    description: One to five public phrases, one per line. Affected phrases go to ASODock during PR reviews.
+    required: false
+  locale:
+    description: Inline Fastlane locale directory (defaults to en-US).
+    required: false
+  metadata_path:
+    description: Inline Fastlane metadata root (defaults to fastlane/metadata).
+    required: false
   token:
     description: Repository GitHub token with pull-requests write permission for same-repo comments.
     required: false

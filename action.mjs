@@ -115,7 +115,47 @@ function githubRequest(env, token) {
   };
 }
 
-async function compare(base, candidate, scopePath, cwd) {
+export function inlineScope(env) {
+  const id = env.INPUT_APP_ID?.trim();
+  const country = env.INPUT_COUNTRY?.trim().toUpperCase();
+  const keywords = env.INPUT_KEYWORDS?.trim();
+  const locale = env.INPUT_LOCALE?.trim();
+  const metadataPath = env.INPUT_METADATA_PATH?.trim();
+  if (!id && !country && !keywords && !locale && !metadataPath) return null;
+  if (env.INPUT_SCOPE_PATH?.trim() && env.INPUT_SCOPE_PATH.trim() !== 'aso/rank-scope.json') {
+    throw new Error('Choose inline inputs or a custom scope_path, not both.');
+  }
+  if (!/^[1-9]\d{0,19}$/.test(id ?? '') || !/^[A-Z]{2}$/.test(country ?? '') || !keywords) {
+    throw new Error('Inline setup needs a numeric app_id, two-letter country and one to five keywords, one per line.');
+  }
+  return {
+    appUrl: 'https://apps.apple.com/' + country.toLowerCase() + '/app/id' + id,
+    country,
+    protectedKeywords: keywords.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+    fastlane: { locale: locale || 'en-US', metadataPath: metadataPath || 'fastlane/metadata' }
+  };
+}
+
+export function setupReport(review) {
+  const lines = ['### ASODock · Fastlane setup', '', 'No rank lookup or PR comment was made.', ''];
+  if (!review.coverage?.length) {
+    lines.push('**Setup needs attention.**', '', markdown(review.error ?? 'Could not read the selected commit.'),
+      '', 'Check the checkout, storefront, locale and metadata directory. Commit name.txt, subtitle.txt and keywords.txt in the locale or default folder.');
+  } else {
+    lines.push('**' + markdown(review.country) + ' · app ID ' + markdown(review.appId) + '**', '',
+      '| Protected phrase | Current metadata coverage |', '| --- | --- |');
+    for (const { keyword, missingTokens } of review.coverage) {
+      lines.push('| ' + markdown(keyword) + ' | ' +
+        (missingTokens.length ? 'Missing: ' + markdown(missingTokens.join(', ')) : 'Covered') + ' |');
+    }
+    lines.push('', review.result === 'setup-ready'
+      ? 'Ready. Open a metadata pull request to check any phrase that loses a word.'
+      : 'Only fully covered phrases can lose coverage. Check the missing words, locale and phrase list, then run setup again.');
+  }
+  return lines.join('\n') + '\n';
+}
+
+async function compare(base, candidate, scopePath, cwd, inline, preflight = false) {
   if (![base, candidate].every(sha => typeof sha === 'string' && /^[a-f0-9]{40}$/.test(sha))) {
     throw new Error('Check out the default pull_request merge commit and fetch its base.');
   }
@@ -126,15 +166,19 @@ async function compare(base, candidate, scopePath, cwd) {
   let scope;
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', base, candidate], gitOptions);
-    scope = execFileSync('git', ['show', base + ':' + scopePath], gitOptions);
+    scope = inline ? JSON.stringify(inline) : execFileSync('git', ['show', base + ':' + scopePath], gitOptions);
   } catch {
-    return { result: unavailable, error: 'Check out the PR merge commit with its base, and commit ' + scopePath + ' to the base branch.' };
+    const checkout = preflight ? 'Check out the selected commit.' : 'Check out the PR merge commit with fetch-depth: 2.';
+    return { result: unavailable, error: inline ? checkout : checkout + ' Commit ' + scopePath + ' to the ' +
+      (preflight ? 'selected' : 'base') + ' branch, or set app_id, country and keywords together.' };
   }
   const temp = await mkdtemp(join(tmpdir(), 'asodock-rank-'));
   const config = join(temp, 'scope.json');
   try {
     await writeFile(config, scope, 'utf8');
-    const result = spawnSync(process.execPath, [checker, base, candidate, config, '--fastlane'],
+    const args = [checker, base, candidate, config, '--fastlane'];
+    if (preflight) args.push('--preflight');
+    const result = spawnSync(process.execPath, args,
       { cwd, encoding: 'utf8', timeout: 70_000, maxBuffer: 64 * 1024 });
     if (result.error) throw result.error;
     if (![0, 1, 2].includes(result.status) || !result.stdout) throw new Error('The metadata checker did not return a review.');
@@ -146,14 +190,27 @@ async function compare(base, candidate, scopePath, cwd) {
 }
 
 async function main(env) {
+  const scopePath = env.INPUT_SCOPE_PATH?.trim() || 'aso/rank-scope.json';
+  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    let review;
+    try {
+      review = await compare(env.GITHUB_SHA, env.GITHUB_SHA, scopePath, env.GITHUB_WORKSPACE, inlineScope(env), true);
+    } catch (error) {
+      review = { error: error.message };
+    }
+    const ready = review.result === 'setup-ready';
+    await appendFile(env.GITHUB_STEP_SUMMARY, setupReport(review));
+    await appendFile(env.GITHUB_OUTPUT, 'result=' + (ready ? 'setup-ready' : 'setup-incomplete') + '\n');
+    if (!ready) throw new Error('Fastlane setup needs attention. See the workflow summary.');
+    return;
+  }
   if (env.GITHUB_EVENT_NAME !== 'pull_request') {
-    throw new Error('Run this action on the pull_request event.');
+    throw new Error('Use pull_request for reviews or workflow_dispatch for an offline setup check.');
   }
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, 'utf8'));
   const pr = event.pull_request;
   if (!Number.isInteger(pr?.number) || pr.number <= 0) throw new Error('No GitHub pull request was found.');
-  const review = await compare(pr.base.sha, env.GITHUB_SHA,
-    env.INPUT_SCOPE_PATH?.trim() || 'aso/rank-scope.json', env.GITHUB_WORKSPACE);
+  const review = await compare(pr.base.sha, env.GITHUB_SHA, scopePath, env.GITHUB_WORKSPACE, inlineScope(env));
   const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID,
     { includeLinks: env.INPUT_INCLUDE_RECHECK_LINKS?.trim() === 'true' });
   await appendFile(env.GITHUB_STEP_SUMMARY, body);
