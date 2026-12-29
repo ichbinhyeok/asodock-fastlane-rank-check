@@ -4,7 +4,7 @@
     "info": {
       "en-US": {
         "title": "Structured",
-        "subtitle": "Daily Organizer",
+        "subtitle": "Daily Planner",
         "keywords": [
           "schedule",
           "time block"
@@ -15,11 +15,10 @@
       },
       "en-GB": {
         "title": "Structured",
-        "subtitle": "Daily Organiser",
+        "subtitle": "Daily Planner",
         "keywords": [
           "schedule",
-          "time block",
-          "planner"
+          "time block"
         ],
         "privacyPolicyUrl": "https://example.com/privacy",
         "description": "Plan tasks.",
