@@ -10,6 +10,10 @@ const checker = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const noLoss = 'no-covered-term-lost';
 const ranked = 'ranked-term-needs-review';
 const unavailable = 'ranking-evidence-needs-review';
+const observationBasis = new Map([
+  ['memory-cache', 'cached'], ['shared-cache', 'cached'],
+  ['retained-web', 'retained'], ['retained-catalog', 'retained']
+]);
 
 function markdown(value) {
   return String(value ?? '—').replace(/[\r\n]+/g, ' ')
@@ -35,9 +39,12 @@ export function report(review, runUrl) {
       const position = row.rank !== null
         ? '#' + row.rank + ' of ' + row.observedDepth + ' results'
         : 'Unavailable (' + markdown(row.dataStatus) + ')';
+      const basis = observationBasis.get(row.basis);
+      const source = markdown(row.source) + (basis ? ' (' + basis + ')' : '');
       lines.push('| ' + [markdown(row.keyword), markdown(row.missingTokens.join(', ')),
-        position, markdown(row.source), markdown(row.checkedAt)].join(' | ') + ' |');
+        position, source, markdown(row.checkedAt)].join(' | ') + ' |');
     }
+    if (review.error) lines.push('', markdown(review.error));
     lines.push('', 'The position describes a public storefront observation. The metadata proposal has no measured rank yet.');
   }
   lines.push('', '[Workflow run](' + runUrl + ') · [ASODock](https://asodock.com)', '');
@@ -103,7 +110,7 @@ async function compare(base, candidate, scopePath, cwd) {
   try {
     await writeFile(config, scope, 'utf8');
     const result = spawnSync(process.execPath, [checker, base, candidate, config, '--fastlane'],
-      { cwd, encoding: 'utf8', timeout: 40_000, maxBuffer: 64 * 1024 });
+      { cwd, encoding: 'utf8', timeout: 55_000, maxBuffer: 64 * 1024 });
     if (result.error) throw result.error;
     if (![0, 1, 2].includes(result.status) || !result.stdout) throw new Error('The metadata checker did not return a review.');
     return JSON.parse(result.stdout);
