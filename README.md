@@ -43,7 +43,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.1
         with:
           app_id: '1499198946'
           country: US
@@ -80,7 +80,7 @@ In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-che
 
 ## Already using a scope file?
 
-Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
 
 ```json
 {
@@ -98,3 +98,20 @@ Change `scope_path` and the workflow path filters if you move the file. A comple
 Set `include_recheck_links: 'true'` on the action step to add a separate link per affected phrase. The default is **off**. Enabling links also reveals the corresponding search phrases. Opening the checker fills in a public listing, country and one phrase. You decide when to run the check. The bundled Structured example is marked as a sample.
 
 The action reads committed files through Git without running your app or Fastlane. It sends no draft text or repository identifiers to ASODock. After a deferred lookup wait for the reported retry interval, then rerun only with permission. Keep search language separate from metadata locale. Anyone who can read a summary or comment can see its findings. A same-repository comment updates in place when coverage returns. Optional links can also put phrases in URLs, browser history and server logs.
+
+## Reproduce the wording checks locally
+
+Run `node --test phrases.test.mjs` with Node 24. The six synthetic iOS edits below protect **daily planner**. The starting title is Example, the subtitle is Daily Planner and the keyword field contains notes. In the last case the starting subtitle is Organizer. The test blocks network access through fetch and checks the JSON output and summary.
+
+| New title | New subtitle | New keywords | Local finding | Eligible for a lookup if enabled |
+| --- | --- | --- | --- | --- |
+| Example | Daily Organizer | notes | lost | Yes |
+| Daily Notes | Organizer | planner | words | No |
+| Example | Planner Daily | notes | words | No |
+| Daily Planner | Organizer | notes | moved | No |
+| Example | DAILY — PLANNER | notes | exact | No |
+| Example | Daily Organizer | notes | no-exact-baseline | No |
+
+The summary uses the phrase number from your configuration. An exact phrase can disappear while every word remains. In that case the Action shows a wording advisory and still returns `no-covered-term-lost`. A phrase that moves intact also gets a local notice. Commas separate keyword entries. Matching normalizes case and punctuation. Review ambiguous word boundaries by hand. These checks cannot tell you how Apple indexes a phrase.
+
+For CSV and read-only metadata plan checks, try the [CLI examples](https://github.com/ichbinhyeok/asodock-cli/tree/v1.5.0) or [release skill](https://github.com/ichbinhyeok/asodock-skills/tree/v1.5.0/skills/asodock-release-check). Their coverage field also tracks whether all component words were present before an edit. They report `absent` in the final example.

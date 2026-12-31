@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.1
   review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -32,4 +32,4 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.1

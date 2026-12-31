@@ -44,7 +44,7 @@ export function report(review, runUrl, { includeLinks = false } = {}) {
   if (review.skipped) {
     lines.push('Release notes only. Metadata coverage was skipped. No public lookup was sent.');
   } else if (review.result === noLoss) {
-    lines.push('No protected term lost coverage across the candidate title, subtitle and keyword field.');
+    lines.push('No previously covered phrase lost a component word across the title, subtitle and keyword field.');
   } else if (review.result === 'coverage-review') {
     lines.push('A protected phrase lost coverage. Recheck after release. No public lookup was authorized.',
       '', ...review.checks.map(row => '- ' + markdown(row.keyword) + ' · missing ' + markdown(row.missingTokens.join(', '))),
@@ -85,6 +85,14 @@ export function report(review, runUrl, { includeLinks = false } = {}) {
     }
     if (review.error) lines.push('', markdown(review.error));
     lines.push('', 'The position describes a public storefront observation. The metadata proposal has no measured rank yet.');
+  }
+  const notices = {
+    words:'Exact phrase removed. Its words remain in a different order or across fields. Review locally.',
+    moved:'The exact phrase moved to another field.',
+    unknown:'Review word boundaries manually. Literal matching may be incomplete.'
+  };
+  for (const row of review.wording ?? []) {
+    if (Object.hasOwn(notices,row.coverage)) lines.push('', 'Protected phrase '+row.phrase+' · '+notices[row.coverage]);
   }
   lines.push('', '[Workflow run](' + runUrl + ') · [ASODock](https://asodock.com)', '');
   return lines.join('\n');

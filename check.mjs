@@ -1,3 +1,4 @@
+import { phraseReview } from './phrases.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -150,17 +151,18 @@ async function review() {
     return ready ? 0 : 2;
   }
   const proposal = metadataTokens(after);
+  const wording = phraseReview(before,after,phrases);
   const checks = phrases.flatMap(keyword => {
     const tokens = words(keyword);
     const missingTokens = [...new Set(tokens.filter(word => !proposal.has(word)))];
     return tokens.every(word => baseline.has(word)) && missingTokens.length ? [{ keyword, missingTokens }] : [];
   });
   if (!checks.length) {
-    output({ result: 'no-covered-term-lost', country, checks: [] });
+    output({ result: 'no-covered-term-lost', country, checks: [], wording });
     return 0;
   }
   if (!evidencePath && !allowPublic) {
-    output({ result: 'coverage-review', appId, country, checks });
+    output({ result: 'coverage-review', appId, country, checks, wording });
     return 0;
   }
   let evidence;
@@ -168,7 +170,7 @@ async function review() {
     evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, appId, checks.map(check => check.keyword));
   } catch (error) {
     output({
-      result: 'ranking-evidence-needs-review', appId, country, error: error.message,
+      result: 'ranking-evidence-needs-review', appId, country, wording, error: error.message,
       checks: checks.map(check => ({ ...check, rank: null, dataStatus: 'lookup-unavailable' }))
     });
     return 2;
@@ -199,7 +201,7 @@ async function review() {
   const ranked = results.some(row => row.rank !== null);
   output({
     result: ranked ? 'ranked-term-needs-review' : 'ranking-evidence-needs-review',
-    appId, country, store:'ios', metadataLocale:fastlane?(scope.fastlane?.locale ?? 'en-US'):null, evidence: evidencePath ? 'saved' : 'public-api', checks: results,
+    appId, country, wording, store:'ios', metadataLocale:fastlane?(scope.fastlane?.locale ?? 'en-US'):null, evidence: evidencePath ? 'saved' : 'public-api', checks: results,
     ...(evidence.retryAfterSeconds > 0 ? { retryAfterSeconds: evidence.retryAfterSeconds } : {})
   });
   return ranked ? 1 : 2;
