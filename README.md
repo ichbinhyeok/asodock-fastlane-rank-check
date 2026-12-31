@@ -1,26 +1,16 @@
 # ASODock Fastlane Rank Check
 
-| Choose a starting point | Run or open |
-| --- | --- |
-| Browser, no install | [Check your app and review phrases](https://asodock.com/tools/keyword-recheck) |
-| Run once, Node.js 22.12+ | `npx --yes github:ichbinhyeok/asodock-cli#v1.5.0 localize sample JP 1499198946` |
-| Choose agent skills | `npx skills add ichbinhyeok/asodock-skills` |
+Will changing an iOS subtitle from **Daily Planner** to **Daily Organizer** remove the last mention of “planner”? This GitHub Action checks the Fastlane name, subtitle and keyword field together on each metadata pull request.
 
-> Which competing apps appear for both “daily planner” and “一日の予定” in Japan? Check my app by ID. Use the saved results only.
+[Compare your own CSV and Fastlane files locally in a browser](https://asodock.com/tools/app-store-metadata-diff?via=repo_action#applyra) · [See the PR comment](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889)
 
-On December 29, 2026 the two Japanese App Store web top tens shared **one ID**, 1528015231. Structured (1499198946) was #1 of 11 for the English phrase and absent from 12 local results. Swap in your iOS ID. A missing row says nothing about demand. Recheck the same phrases after release, then choose whether to track them daily.
+[Install the workflow](#install) and run the manual setup check. It shows which files cover your phrases without sending a rank request. No Apple credentials, Fastlane installation or ASODock account required. Public checks and PR comments each require an explicit opt-in.
 
-[Copy a project example](https://github.com/ichbinhyeok/asodock-skills/blob/main/docs/project-recipes.md) · [Install an individual skill](https://github.com/ichbinhyeok/asodock-skills#individual-skills)
-
-[Recheck public phrases](https://asodock.com/tools/keyword-recheck) · [Compare listing drafts](https://asodock.com/tools/app-store-metadata-diff) · [Check an ASC diff or Fastlane change offline](https://github.com/ichbinhyeok/asodock-cli/blob/v1.5.0/README.md#check-a-report-before-you-ship)
-
-Changing an iOS subtitle from **Daily Planner** to **Daily Organizer**? See the App Store keyword rank you should check before merging. No Apple credentials, Fastlane installation or ASODock account required.
-
-[See the real PR comment](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889) · [Compare a draft in your browser](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review)
+After the update appears in the store, [recheck your app and select phrases](https://asodock.com/tools/keyword-recheck?via=repo_action#check). Confirm daily tracking in your account. Free covers five keywords for one app in one market. [Review Starter](https://asodock.com/pricing?via=repo_action) for a second market or more keywords.
 
 ## Decide which phrase to protect
 
-Before changing a production workflow, ask your [connected agent](https://asodock.com/integrations/codex) to run `compare_public_keyword_ranks` with the public app link and market. Inspect the suggested phrase, source, date and search depth. Only add an explicitly chosen phrase to the protected terms in the base branch. A deferred lookup leaves the rank unknown. Save the retry time and [resume from a local file](https://github.com/ichbinhyeok/asodock-cli#start-from-an-app-link-in-this-checkout). Never send unpublished Fastlane or Expo copy to a public lookup.
+Before changing a production workflow, ask your [connected agent](https://asodock.com/integrations/codex?via=repo_action) to run `compare_public_keyword_ranks` with the public app link and market. Inspect the suggested phrase, source, date and search depth. Only add an explicitly chosen phrase to the protected terms in the base branch. A deferred lookup leaves the rank unknown. Save the retry time and [resume from a local file](https://github.com/ichbinhyeok/asodock-cli#start-from-an-app-link-in-this-checkout). Never send unpublished Fastlane or Expo copy to a public lookup.
 
 ## Install
 
@@ -68,7 +58,7 @@ Keep your export on your own machine. After `asc metadata keywords diff` and bef
 | Remove its last occurrence across all three fields | Flag “daily planner” for recheck. If approved, look it up and show the missing word, position, source, depth and time. |
 | The base listing already lacked “planner” | No new loss. The manual setup check flags the gap. |
 
-In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889), Structured ranked **#1 of 10** for “daily planner” in a cached US App Store web observation on December 29, 2026 at 03:25 UTC. The proposed edit was illustrative. There is no measured rank for that draft. [Recheck that public example](https://asodock.com/tools/app-store-keyword-rank-checker?app=https%3A%2F%2Fapps.apple.com%2Fus%2Fapp%2Fid1499198946&country=US&keyword=daily+planner&sample=1&utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889), Structured ranked **#1 of 10** for “daily planner” in a cached US App Store web observation on December 29, 2026 at 03:25 UTC. The proposed edit was illustrative. There is no measured rank for that draft. [Recheck that public example](https://asodock.com/tools/app-store-keyword-rank-checker?app=https%3A%2F%2Fapps.apple.com%2Fus%2Fapp%2Fid1499198946&country=US&keyword=daily+planner&sample=1&via=repo_action).
 
 ## Adapt the workflow
 
@@ -80,7 +70,7 @@ In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-che
 
 ## Already using a scope file?
 
-Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?via=repo_action).
 
 ```json
 {
@@ -115,3 +105,19 @@ Run `node --test phrases.test.mjs` with Node 24. The six synthetic iOS edits bel
 The summary uses the phrase number from your configuration. An exact phrase can disappear while every word remains. In that case the Action shows a wording advisory and still returns `no-covered-term-lost`. A phrase that moves intact also gets a local notice. Commas separate keyword entries. Matching normalizes case and punctuation. Review ambiguous word boundaries by hand. These checks cannot tell you how Apple indexes a phrase.
 
 For CSV and read-only metadata plan checks, try the [CLI examples](https://github.com/ichbinhyeok/asodock-cli/tree/v1.5.0) or [release skill](https://github.com/ichbinhyeok/asodock-skills/tree/v1.5.0/skills/asodock-release-check). Their coverage field also tracks whether all component words were present before an edit. They report `absent` in the final example.
+
+## Compare storefronts after a release
+
+Try the companion CLI with Node.js 22.12+ to compare saved results from Japan.
+
+```sh
+npx --yes github:ichbinhyeok/asodock-cli#v1.5.0 localize sample JP 1499198946
+```
+
+> Which competing apps appear for both “daily planner” and “一日の予定” in Japan? Check my app by ID. Use the saved results only.
+
+On December 29, 2026, the two Japanese App Store web top tens shared **one ID**, 1528015231. Structured (1499198946) was #1 of 11 for the English phrase and absent from 12 local results. Substitute your iOS ID. A missing row says nothing about demand. Recheck the same phrases after release before deciding what to track.
+
+Install the optional agent skills with `npx skills add ichbinhyeok/asodock-skills`. [Copy a project example](https://github.com/ichbinhyeok/asodock-skills/blob/main/docs/project-recipes.md) · [Install an individual skill](https://github.com/ichbinhyeok/asodock-skills#individual-skills)
+
+[Compare listing drafts](https://asodock.com/tools/app-store-metadata-diff?via=repo_action) · [Check an ASC diff or Fastlane change offline](https://github.com/ichbinhyeok/asodock-cli/blob/v1.5.0/README.md#check-a-report-before-you-ship)
