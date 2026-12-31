@@ -43,6 +43,10 @@ export function report(review, runUrl, { includeLinks = false } = {}) {
   const lines = [marker, '### ASODock Fastlane rank review', ''];
   if (review.result === noLoss) {
     lines.push('No protected term lost coverage across the candidate title, subtitle and keyword field.');
+  } else if (review.result === 'coverage-review') {
+    lines.push('A protected phrase lost coverage. Recheck after release. No public lookup was authorized.',
+      '', ...review.checks.map(row => '- ' + markdown(row.keyword) + ' · missing ' + markdown(row.missingTokens.join(', '))),
+      '', 'A missing word alone cannot establish a rank change.');
   } else if (!review.checks?.length) {
     lines.push('The review could not obtain verified storefront evidence.',
       '', markdown(review.error ?? 'No observation was returned.'));
@@ -156,7 +160,7 @@ export function setupReport(review) {
   return lines.join('\n') + '\n';
 }
 
-async function compare(base, candidate, scopePath, cwd, inline, preflight = false) {
+async function compare(base, candidate, scopePath, cwd, inline, preflight = false, allowPublic = false) {
   if (![base, candidate].every(sha => typeof sha === 'string' && /^[a-f0-9]{40}$/.test(sha))) {
     throw new Error('Check out the default pull_request merge commit and fetch its base.');
   }
@@ -179,6 +183,7 @@ async function compare(base, candidate, scopePath, cwd, inline, preflight = fals
     await writeFile(config, scope, 'utf8');
     const args = [checker, base, candidate, config, '--fastlane'];
     if (preflight) args.push('--preflight');
+    else if (allowPublic) args.push('--allow-public');
     const childEnv = { ...process.env };
     delete childEnv.INPUT_TOKEN;
     const result = spawnSync(process.execPath, args,
@@ -213,7 +218,7 @@ async function main(env) {
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, 'utf8'));
   const pr = event.pull_request;
   if (!Number.isInteger(pr?.number) || pr.number <= 0) throw new Error('No GitHub pull request was found.');
-  const review = await compare(pr.base.sha, env.GITHUB_SHA, scopePath, env.GITHUB_WORKSPACE, inlineScope(env));
+  const review = await compare(pr.base.sha, env.GITHUB_SHA, scopePath, env.GITHUB_WORKSPACE, inlineScope(env), false, env.INPUT_ALLOW_PUBLIC === 'true');
   const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID,
     { includeLinks: env.INPUT_INCLUDE_RECHECK_LINKS?.trim() === 'true' });
   await appendFile(env.GITHUB_STEP_SUMMARY, body);

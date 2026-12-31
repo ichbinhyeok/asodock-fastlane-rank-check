@@ -102,7 +102,7 @@ test('no network or false green when setup is incomplete',t=>{
 test('inline and base-file PRs request only the lost term and report its observed position',t=>{
   const {run}=fixture(t);
   for(const env of [{},{...inputs,INPUT_KEYWORDS:'daily planner\nbudget\nnever covered'}]){
-    const x=run('pull_request',env,true);
+    const x=run('pull_request',{...env,INPUT_ALLOW_PUBLIC:'true'},true);
     assert.equal(x.code,0,x.stderr+x.summary);
     assert.equal(x.result,'result=ranked-term-needs-review');
     assert.match(x.summary,/daily planner \| planner \| #4 of 10 results/);
@@ -114,12 +114,24 @@ test('inline and base-file PRs request only the lost term and report its observe
   }
 });
 
+test('default PR reports a recheck without any external transfer', t=>{
+  const {run}=fixture(t);
+  for (const env of [{},inputs,{...inputs,INPUT_ALLOW_PUBLIC:'yes'}]){
+    const x=run('pull_request',env);
+    assert.equal(x.code,0,x.stderr);
+    assert.equal(x.result,'result=coverage-review');
+    assert.deepEqual(x.calls,[]);
+    assert.match(x.summary,/daily planner · missing planner/);
+    assert.doesNotMatch(x.summary,/Sensitive|Organizer|#\d|keyword=/);
+  }
+});
+
 test('intact inline coverage sends nothing and the ranked-removal gate remains opt-in', t=>{
   const {run}=fixture(t);
   const covered=run('pull_request',{...inputs,INPUT_KEYWORDS:'budget'});
   assert.equal(covered.result,'result=no-covered-term-lost');
   assert.deepEqual(covered.calls,[]);
-  const blocked=run('pull_request',{...inputs,INPUT_FAIL_ON_RANKED_REMOVAL:'true',INPUT_INCLUDE_RECHECK_LINKS:'true'},true);
+  const blocked=run('pull_request',{...inputs,INPUT_ALLOW_PUBLIC:'true',INPUT_FAIL_ON_RANKED_REMOVAL:'true',INPUT_INCLUDE_RECHECK_LINKS:'true'},true);
   assert.equal(blocked.code,1);
   assert.match(blocked.summary,/Recheck/);
   assert.match(blocked.stderr,/removed protected term/);

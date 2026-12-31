@@ -13,6 +13,7 @@ const fastlaneNames = { title: 'name.txt', subtitle: 'subtitle.txt', keywordFiel
 
 function git(args, maxBuffer = 64 * 1024) {
   return execFileSync('git', ['--literal-pathspecs', ...args], { encoding: 'utf8', timeout: 5000, maxBuffer,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '', GIT_NO_REPLACE_OBJECTS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
@@ -81,7 +82,8 @@ async function storefrontEvidence(scope, appId, keywords) {
   const request = () => fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ appUrl: scope.appUrl, country: scope.country, keywords, appleCatalogFallback: true }),
+    redirect: 'error',
+    body: JSON.stringify({ appUrl: 'https://apps.apple.com/' + scope.country.toLowerCase() + '/app/id' + appId, country: scope.country, keywords, appleCatalogFallback: true }),
     signal: AbortSignal.timeout(15_000)
   });
   let response = await request();
@@ -105,11 +107,13 @@ async function storefrontEvidence(scope, appId, keywords) {
 
 async function review() {
   const fastlane = options[0] === '--fastlane';
-  const [option,evidencePath,...extra] = fastlane ? options.slice(1) : options;
+  const flags = fastlane ? options.slice(1) : options;
+  const allowPublic = flags.length === 1 && flags[0] === '--allow-public';
+  const [option,evidencePath,...extra] = allowPublic ? [] : flags;
   const preflight = fastlane && option === '--preflight' && beforePath === afterPath && !evidencePath;
   if (!beforePath || !afterPath || !scopePath || (!preflight && option && (option !== '--evidence' || !evidencePath)) || extra.length) {
-    throw new Error('Usage: node check.mjs BEFORE.json AFTER.json SCOPE.json [--evidence SAVED.json]\n' +
-      '   or: node check.mjs BASE_COMMIT CANDIDATE_COMMIT SCOPE.json --fastlane [--evidence SAVED.json]');
+    throw new Error('Usage: node check.mjs BEFORE.json AFTER.json SCOPE.json [--evidence SAVED.json | --allow-public]\n' +
+      '   or: node check.mjs BASE_COMMIT CANDIDATE_COMMIT SCOPE.json --fastlane [--evidence SAVED.json | --allow-public]');
   }
   const scope = await readJson(scopePath);
   const sources = [];
@@ -149,6 +153,10 @@ async function review() {
     output({ result: 'no-covered-term-lost', country, checks: [] });
     return 0;
   }
+  if (!evidencePath && !allowPublic) {
+    output({ result: 'coverage-review', appId, country, checks });
+    return 0;
+  }
   let evidence;
   try {
     evidence = evidencePath ? await readJson(evidencePath) : await storefrontEvidence(scope, appId, checks.map(check => check.keyword));
@@ -163,11 +171,14 @@ async function review() {
     throw new Error('Evidence does not match the iOS app and country in the scope.');
   }
   const results = checks.map(check => {
-    const primary = evidence.observations.find(row => row.keyword === check.keyword);
+    const matches = evidence.observations.filter(row => row?.keyword === check.keyword);
+    const primary = matches.length === 1 ? matches[0] : undefined;
     const fallback = ['retained', 'catalog'].includes(primary?.fallback) ? primary[primary.fallback] : null;
     const observation = fallback?.dataStatus === 'observed' && primary.dataStatus !== 'observed' ? fallback : primary;
     const observed = observation?.dataStatus === 'observed';
-    const validRank = observed && Number.isInteger(observation.rank) && observation.rank > 0 &&
+    const validRank = observed && [primary, observation].every(row =>
+      (row.id == null || row.id === appId) && (row.store == null || row.store === 'ios') &&
+      (row.country == null || row.country === country) && (row.keyword == null || row.keyword === check.keyword)) && Number.isInteger(observation.rank) && observation.rank > 0 &&
       Number.isInteger(observation.observedDepth) && observation.observedDepth >= observation.rank &&
       typeof observation.source === 'string' && observation.source.trim() && Number.isFinite(Date.parse(observation.checkedAt));
     const rank = validRank ? observation.rank : null;

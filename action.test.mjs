@@ -71,7 +71,7 @@ function runChecker(t, mockFetch, response, scopeOptions = {}) {
     rmdirSync(temp);
   });
   const preload = 'data:text/javascript,' + encodeURIComponent('(' + mockFetch + ')(' + JSON.stringify(response) + ')');
-  return spawnSync(process.execPath, ['--import', preload, 'check.mjs', before, after, config],
+  return spawnSync(process.execPath, ['--import', preload, 'check.mjs', before, after, config, '--allow-public'],
     { encoding: 'utf8', timeout: 5000 });
 }
 

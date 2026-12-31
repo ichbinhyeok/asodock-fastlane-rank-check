@@ -11,8 +11,12 @@ inputs:
     description: Two-letter storefront code for inline setup, for example US.
     required: false
   keywords:
-    description: One to five public phrases, one per line. Affected phrases go to ASODock during PR reviews.
+    description: One to five public phrases, one per line. Use public phrases only.
     required: false
+  allow_public:
+    description: Send only affected public phrases, canonical listing and country to ASODock on a PR.
+    required: false
+    default: 'false'
   locale:
     description: Inline Fastlane locale directory (defaults to en-US).
     required: false
