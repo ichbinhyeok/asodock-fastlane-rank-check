@@ -4,6 +4,10 @@ Changing an iOS subtitle from **Daily Planner** to **Daily Organizer**? See the 
 
 [See the real PR comment](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/pull/1#issuecomment-8172934889) · [Compare a draft in your browser](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review)
 
+## Decide which phrase to protect
+
+Before changing a production workflow, ask your [connected agent](https://asodock.com/integrations/codex) to run `compare_public_keyword_ranks` with the public app link and market. Inspect the suggested phrase, source, date and search depth. Only add an explicitly chosen phrase to the protected terms in the base branch. A deferred lookup leaves the rank unknown. Save the retry time and [resume from a local file](https://github.com/ichbinhyeok/asodock-cli#start-from-an-app-link-in-this-checkout). Never send unpublished Fastlane or Expo copy to a public lookup.
+
 ## Install
 
 Save this as `.github/workflows/app-store-rank.yml`. Replace the public **app ID**, **country** and **phrase** with yours. This example reads `fastlane/metadata/en-US` with per-file fallback to `default`.
