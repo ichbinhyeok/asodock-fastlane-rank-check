@@ -12,9 +12,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.1
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.5.0
+        id: rank
         with:
           app_id: '1499198946'
           country: US
           keywords: |
             daily planner
+      - name: Verify setup and public selection boundaries
+        env:
+          RESULT: ${{ steps.rank.outputs.result }}
+          REVIEW: ${{ steps.rank.outputs.next_release_markdown }}
+        run: |
+          test "$RESULT" = setup-ready
+          test -z "$REVIEW"
+          node --test install.test.mjs

@@ -37,10 +37,15 @@ inputs:
     description: Add a public ASODock recheck URL with app ID, country and one affected term per link.
     required: false
     default: 'false'
+  next_release_phrases:
+    description: Exact approved public phrases for next_release_markdown, one per line. Requires allow_public. Links remain optional.
+    required: false
   fail_on_ranked_removal:
     description: Fail the step when a removed term has an observed rank.
     default: 'false'
 outputs:
+  next_release_markdown:
+    description: Selected public observations as a Markdown checklist. Empty by default.
   result:
     description: Review result identifier for subsequent workflow steps.
 runs:

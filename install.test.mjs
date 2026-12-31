@@ -155,3 +155,17 @@ test('default summary omits phrases and draft words for setup, offline and live 
     assert.equal(review.calls.length,Number(live));
   }
 });
+
+test('next release output requires a selected public result and keeps private details out', t => {
+  const {run}=fixture(t);
+  const env={...inputs,INPUT_NEXT_RELEASE_PHRASES:'Daily Planner',INPUT_SHOW_PUBLIC_PHRASES:'false'};
+  assert.equal(run('pull_request',env).result,'result=coverage-review');
+  env.INPUT_ALLOW_PUBLIC='true';
+  const x=run('pull_request',env,true);
+  assert.equal(x.code,0);
+  assert.match(x.result,/next_release_markdown<<(\S+)\n### Next release · iOS · US · 1499198946\n\n- \[ \] Recheck “daily planner” · #4\/10 · Test fixture.*2026-12-29T05:00:00.000Z[\s\S]*\n\1$/);
+  assert.doesNotMatch(x.result,/Organizer|Sensitive|https:|missing/i);
+  assert.doesNotMatch(x.summary,/daily planner/);
+  assert.equal(run('pull_request',{...env,INPUT_NEXT_RELEASE_PHRASES:'never approved'},true).result,'result=ranked-term-needs-review');
+  assert.match(run('pull_request',{...env,INPUT_INCLUDE_RECHECK_LINKS:'true'},true).result,/keyword=daily\+planner/);
+});

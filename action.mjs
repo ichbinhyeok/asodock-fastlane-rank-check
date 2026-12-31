@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFile, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,27 @@ function recheckUrl(review, keyword) {
     url.searchParams.set('sample', '1');
   }
   return url.href;
+}
+
+export function nextRelease(review, env) {
+  if (env.INPUT_ALLOW_PUBLIC !== 'true' || review.evidence !== 'public-api' ||
+      review.store !== 'ios' || !/^[A-Z]{2}$/.test(review.country) || !/^\d+$/.test(review.appId)) return '';
+  const approved = new Set((env.INPUT_NEXT_RELEASE_PHRASES || '').split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean));
+  const rows = [];
+  for (const row of review.checks || []) {
+    if (!approved.has(row.keyword) || row.dataStatus !== 'observed' ||
+        !Number.isSafeInteger(row.rank) || row.rank <= 0 || !Number.isSafeInteger(row.observedDepth) ||
+        row.rank > row.observedDepth || !row.source?.trim() || !Number.isFinite(Date.parse(row.checkedAt))) continue;
+    const url = env.INPUT_INCLUDE_RECHECK_LINKS === 'true' && recheckUrl(review, row.keyword);
+    const label = 'Recheck “' + markdown(row.keyword) + '”';
+    rows.push('- [ ] ' + (url ? '[' + label + '](' + url + ')' : label) +
+      ' · #' + row.rank + '/' + row.observedDepth + ' · ' + markdown(row.source) +
+      ' · ' + markdown(row.language || 'language unknown') + ' · ' + new Date(row.checkedAt).toISOString() +
+      ' · ' + (observationBasis.get(row.basis) || 'dated observation'));
+  }
+  if (!rows.length) return '';
+  return ['### Next release · iOS · ' + review.country + ' · ' + review.appId, '',
+    ...rows, '', 'After publication, check the same source, language and depth at a later time. The draft has no measured effect.'].join('\n');
 }
 
 export function report(review, runUrl, { includeLinks = false } = {}) {
@@ -256,6 +278,12 @@ async function main(env) {
     { includeLinks: env.INPUT_INCLUDE_RECHECK_LINKS?.trim() === 'true' });
   await appendFile(env.GITHUB_STEP_SUMMARY, body);
   await appendFile(env.GITHUB_OUTPUT, 'result=' + review.result + '\n');
+
+  const checklist = nextRelease(review, env);
+  if (checklist) {
+    const delimiter = 'asodock_' + randomUUID();
+    await appendFile(env.GITHUB_OUTPUT, 'next_release_markdown<<' + delimiter + '\n' + checklist + '\n' + delimiter + '\n');
+  }
 
   const token = env.INPUT_TOKEN?.trim();
   if (canComment(event, env.GITHUB_REPOSITORY, token)) {

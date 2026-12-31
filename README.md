@@ -33,7 +33,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.1
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.5.0
         with:
           app_id: '1499198946'
           country: US
@@ -44,6 +44,22 @@ jobs:
 1. Commit to your default branch. Go to **Actions → App Store keyword review → Run workflow**. The summary lists the three files it actually read, including any fallback to `default/`. Check the paths first, then look for **Covered** or the missing words for each phrase. This setup check makes no rank request and posts no comment. It checks local coverage only. Verify the app ID and storefront yourself.
 2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Actions → App Store keyword review**. The summary numbers affected phrases and counts missing words by default. Anyone with access to your repository can read the scope file. Set `show_public_phrases` to true only to show approved public phrases and missing words. Inline inputs may also appear in GitHub workflow logs. Keep any sensitive inputs out of Git and Actions. To send only newly affected public phrases with the listing ID and country to ASODock, add `allow_public: 'true'` to the action inputs. Keep private phrases out of the workflow. Existing v1.2.1 users must opt in when upgrading.
 3. Want the result on the PR itself? Add `pull-requests: write` alongside `contents: read`, then add `token: ${{ github.token }}` alongside `app_id`. Fork PRs still use the summary.
+
+## Reuse selected results on the next release
+
+Give the Action step an `id: rank`. Under its existing `with` block add `allow_public: 'true'` and `next_release_phrases: 'daily planner'`. For multiple public phrases use one per line. This selection controls only the checklist. Public lookup still covers **all** protected phrases that lost a word. The default checklist is empty.
+
+Add the following step to the same job if readers may see the selected public phrases. Copy the resulting checklist into the next PR. It contains only dated observations for matching affected phrases. A missing rank, an offline review or a setup run yields no checklist. No drafts, tokens or Git identifiers are included. Recheck links require the separate link option below.
+
+```yaml
+      - name: Prepare the next release checklist
+        env:
+          REVIEW: ${{ steps.rank.outputs.next_release_markdown }}
+        run: |
+          if [ -n "$REVIEW" ]; then
+            printf '\n%s\n' "$REVIEW" >> "$GITHUB_STEP_SUMMARY"
+          fi
+```
 
 ## Before applying an ASC keyword diff
 
@@ -70,7 +86,7 @@ In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-che
 
 ## Already using a scope file?
 
-Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.1/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?via=repo_action).
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.5.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.5.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?via=repo_action).
 
 ```json
 {
