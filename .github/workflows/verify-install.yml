@@ -12,7 +12,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.3.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.0
         with:
           app_id: '1499198946'
           country: US

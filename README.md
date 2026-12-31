@@ -3,7 +3,7 @@
 | Choose a starting point | Run or open |
 | --- | --- |
 | Browser, no install | [Check your app and review phrases](https://asodock.com/tools/keyword-recheck) |
-| Run once, Node.js 22.12+ | `npx --yes github:ichbinhyeok/asodock-cli#v1.4.0 localize sample JP 1499198946` |
+| Run once, Node.js 22.12+ | `npx --yes github:ichbinhyeok/asodock-cli#v1.5.0 localize sample JP 1499198946` |
 | Choose agent skills | `npx skills add ichbinhyeok/asodock-skills` |
 
 > Which competing apps appear for both “daily planner” and “一日の予定” in Japan? Check my app by ID. Use the saved results only.
@@ -11,6 +11,8 @@
 On December 29, 2026 the two Japanese App Store web top tens shared **one ID**, 1528015231. Structured (1499198946) was #1 of 11 for the English phrase and absent from 12 local results. Swap in your iOS ID. A missing row says nothing about demand. Recheck the same phrases after release, then choose whether to track them daily.
 
 [Copy a project example](https://github.com/ichbinhyeok/asodock-skills/blob/main/docs/project-recipes.md) · [Install an individual skill](https://github.com/ichbinhyeok/asodock-skills#individual-skills)
+
+[Recheck public phrases](https://asodock.com/tools/keyword-recheck) · [Compare listing drafts](https://asodock.com/tools/app-store-metadata-diff) · [Check an ASC diff or Fastlane change offline](https://github.com/ichbinhyeok/asodock-cli/blob/v1.5.0/README.md#check-a-report-before-you-ship)
 
 Changing an iOS subtitle from **Daily Planner** to **Daily Organizer**? See the App Store keyword rank you should check before merging. No Apple credentials, Fastlane installation or ASODock account required.
 
@@ -41,7 +43,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.3.0
+      - uses: ichbinhyeok/asodock-fastlane-rank-check@v1.4.0
         with:
           app_id: '1499198946'
           country: US
@@ -50,13 +52,18 @@ jobs:
 ```
 
 1. Commit to your default branch. Go to **Actions → App Store keyword review → Run workflow**. The summary lists the three files it actually read, including any fallback to `default/`. Check the paths first, then look for **Covered** or the missing words for each phrase. This setup check makes no rank request and posts no comment. It checks local coverage only. Verify the app ID and storefront yourself.
-2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Actions → App Store keyword review**. By default the review lists missing words locally in the job summary. To send only newly affected public phrases with the listing ID and country to ASODock, add `allow_public: 'true'` to the action inputs. Keep private phrases out of the workflow. Existing v1.2.1 users must opt in when upgrading.
+2. Edit `name.txt`, `subtitle.txt` or `keywords.txt` on a branch and open a pull request. Read the job summary under **Actions → App Store keyword review**. The summary numbers affected phrases and counts missing words by default. Anyone with access to your repository can read the scope file. Set `show_public_phrases` to true only to show approved public phrases and missing words. Inline inputs may also appear in GitHub workflow logs. Keep any sensitive inputs out of Git and Actions. To send only newly affected public phrases with the listing ID and country to ASODock, add `allow_public: 'true'` to the action inputs. Keep private phrases out of the workflow. Existing v1.2.1 users must opt in when upgrading.
 3. Want the result on the PR itself? Add `pull-requests: write` alongside `contents: read`, then add `token: ${{ github.token }}` alongside `app_id`. Fork PRs still use the summary.
+
+## Before applying an ASC keyword diff
+
+Keep your export on your own machine. After `asc metadata keywords diff` and before any write, run [the local read-only review](https://github.com/ichbinhyeok/asodock-cli/blob/v1.5.0/README.md#check-a-report-before-you-ship). Try `npx --yes github:ichbinhyeok/asodock-cli#v1.5.0 release sample applyra` to replay a synthetic #1 removal offline after download. The Action itself reads committed Fastlane files, without credentials for Apple. Never use a privileged checkout of submitted pull request code.
 
 ## What changes trigger a lookup?
 
 | Edit | Result |
 | --- | --- |
+| Only release_notes.txt or whats_new.txt changed | Skip coverage checks. No lookup. |
 | Remove “planner” from the subtitle and keep it in the keyword field | Still covered. No lookup. |
 | Remove its last occurrence across all three fields | Flag “daily planner” for recheck. If approved, look it up and show the missing word, position, source, depth and time. |
 | The base listing already lacked “planner” | No new loss. The manual setup check flags the gap. |
@@ -73,7 +80,7 @@ In the [example review](https://github.com/ichbinhyeok/asodock-fastlane-rank-che
 
 ## Already using a scope file?
 
-Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.3.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.3.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
+Keep your [two-file workflow](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.0/.github/workflows/fastlane-rank-review.yml). Leave the inline fields above out. The default [aso/rank-scope.json](https://github.com/ichbinhyeok/asodock-fastlane-rank-check/blob/v1.4.0/aso/rank-scope.json) is read from the PR base commit or the selected commit for a manual run. Add `workflow_dispatch:` under `on:` for setup checks. You can also [download a scope file from the metadata comparison tool](https://asodock.com/tools/app-store-metadata-diff?utm_source=github&utm_medium=readme&utm_campaign=rank_review).
 
 ```json
 {
@@ -88,6 +95,6 @@ Change `scope_path` and the workflow path filters if you move the file. A comple
 
 ## Recheck after release
 
-Set `include_recheck_links: 'true'` on the action step to add a separate link per affected phrase. The default is **off**. Opening the checker fills in a public listing, country and one phrase. You decide when to run the check. The bundled Structured example is marked as a sample.
+Set `include_recheck_links: 'true'` on the action step to add a separate link per affected phrase. The default is **off**. Enabling links also reveals the corresponding search phrases. Opening the checker fills in a public listing, country and one phrase. You decide when to run the check. The bundled Structured example is marked as a sample.
 
-The action reads committed files through Git without running your app or Fastlane. It sends no draft text or repository identifiers to ASODock. Anyone who can read a summary or comment can see its findings. A same-repository comment updates in place when coverage returns. Optional links can also put phrases in URLs, browser history and server logs.
+The action reads committed files through Git without running your app or Fastlane. It sends no draft text or repository identifiers to ASODock. After a deferred lookup wait for the reported retry interval, then rerun only with permission. Keep search language separate from metadata locale. Anyone who can read a summary or comment can see its findings. A same-repository comment updates in place when coverage returns. Optional links can also put phrases in URLs, browser history and server logs.

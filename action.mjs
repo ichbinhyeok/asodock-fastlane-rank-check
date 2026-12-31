@@ -41,7 +41,9 @@ function recheckUrl(review, keyword) {
 
 export function report(review, runUrl, { includeLinks = false } = {}) {
   const lines = [marker, '### ASODock Fastlane rank review', ''];
-  if (review.result === noLoss) {
+  if (review.skipped) {
+    lines.push('Release notes only. Metadata coverage was skipped. No public lookup was sent.');
+  } else if (review.result === noLoss) {
     lines.push('No protected term lost coverage across the candidate title, subtitle and keyword field.');
   } else if (review.result === 'coverage-review') {
     lines.push('A protected phrase lost coverage. Recheck after release. No public lookup was authorized.',
@@ -61,10 +63,11 @@ export function report(review, runUrl, { includeLinks = false } = {}) {
       const position = row.rank !== null
         ? '#' + row.rank + ' of ' + row.observedDepth + ' results'
         : 'Unavailable (' + markdown(row.dataStatus) + ')';
+      const depth = row.rank==null && Number.isSafeInteger(row.observedDepth) && row.observedDepth>0 ? ' · depth ' + row.observedDepth : '';
       const basis = observationBasis.get(row.basis);
       const source = markdown(row.source) + (basis ? ' (' + basis + ')' : '');
       lines.push('| ' + [markdown(row.keyword), markdown(row.missingTokens.join(', ')),
-        position, source, markdown(row.checkedAt)].join(' | ') + ' |');
+        position + depth, source, markdown(row.checkedAt)].join(' | ') + ' |');
     }
     if (includeLinks) {
       const links = review.checks.flatMap(row => {
@@ -72,6 +75,13 @@ export function report(review, runUrl, { includeLinks = false } = {}) {
         return url ? ['- [Recheck “' + markdown(row.keyword) + '”](' + url + ')'] : [];
       });
       if (links.length) lines.push('', 'Open the public checker after release. Match sources before comparing positions.', '', ...links);
+    }
+    if (review.metadataLocale) lines.push('', 'Metadata locale · ' + markdown(review.metadataLocale));
+    for(const [index,row] of review.checks.entries()) {
+      lines.push('', 'Result '+(index+1)+' · search language '+markdown(row.language||'unknown')+' · '+markdown(row.dataStatus));
+    }
+    if (Number.isSafeInteger(review.retryAfterSeconds) && review.retryAfterSeconds>0) {
+      lines.push('', 'Wait at least '+review.retryAfterSeconds+' seconds before retrying the same public scope.');
     }
     if (review.error) lines.push('', markdown(review.error));
     lines.push('', 'The position describes a public storefront observation. The metadata proposal has no measured rank yet.');
@@ -171,6 +181,13 @@ async function compare(base, candidate, scopePath, cwd, inline, preflight = fals
   let scope;
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', base, candidate], gitOptions);
+    if (!preflight) try {
+      const changed = execFileSync('git',['diff','--no-ext-diff','--no-textconv','--no-renames','--name-only','-z',base,candidate,'--'],gitOptions)
+        .split(String.fromCharCode(0)).filter(Boolean);
+      if (changed.length && changed.every(p => ['release_notes.txt','whats_new.txt'].includes(p.split('/').at(-1)))) {
+        return {result:noLoss,skipped:true};
+      }
+    } catch { /* Large or unreadable diff. Fall through to the full metadata review. */ }
     scope = inline ? JSON.stringify(inline) : execFileSync('git', ['show', base + ':' + scopePath], gitOptions);
   } catch {
     const checkout = preflight ? 'Check out the selected commit.' : 'Check out the PR merge commit with fetch-depth: 2.';
@@ -197,6 +214,14 @@ async function compare(base, candidate, scopePath, cwd, inline, preflight = fals
   }
 }
 
+// A public workflow summary or comment should default to counts and positions.
+// Local JSON from check.mjs remains available for a private review.
+function forSummary(review, env) {
+  if (env.INPUT_SHOW_PUBLIC_PHRASES==='true' || (env.INPUT_INCLUDE_RECHECK_LINKS==='true' && ['ranked-term-needs-review','ranking-evidence-needs-review'].includes(review.result))) return review;
+  const hide = (row,i) => ({...row, keyword:'Phrase '+(i+1), missingTokens:row.missingTokens.length ? [row.missingTokens.length+' word(s)'] : []});
+  return {...review, checks:review.checks?.map(hide), coverage:review.coverage?.map(hide)};
+}
+
 async function main(env) {
   const scopePath = env.INPUT_SCOPE_PATH?.trim() || 'aso/rank-scope.json';
   if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
@@ -207,7 +232,7 @@ async function main(env) {
       review = { error: error.message };
     }
     const ready = review.result === 'setup-ready';
-    await appendFile(env.GITHUB_STEP_SUMMARY, setupReport(review));
+    await appendFile(env.GITHUB_STEP_SUMMARY, setupReport(forSummary(review,env)));
     await appendFile(env.GITHUB_OUTPUT, 'result=' + (ready ? 'setup-ready' : 'setup-incomplete') + '\n');
     if (!ready) throw new Error('Fastlane setup needs attention. See the workflow summary.');
     return;
@@ -219,7 +244,7 @@ async function main(env) {
   const pr = event.pull_request;
   if (!Number.isInteger(pr?.number) || pr.number <= 0) throw new Error('No GitHub pull request was found.');
   const review = await compare(pr.base.sha, env.GITHUB_SHA, scopePath, env.GITHUB_WORKSPACE, inlineScope(env), false, env.INPUT_ALLOW_PUBLIC === 'true');
-  const body = report(review, env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID,
+  const body = report(forSummary(review,env), env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID,
     { includeLinks: env.INPUT_INCLUDE_RECHECK_LINKS?.trim() === 'true' });
   await appendFile(env.GITHUB_STEP_SUMMARY, body);
   await appendFile(env.GITHUB_OUTPUT, 'result=' + review.result + '\n');

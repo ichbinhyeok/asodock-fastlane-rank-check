@@ -21,7 +21,7 @@ test('inline scope is explicit, normalizes country and splits lines, not commas'
   }
 });
 
-function fixture(t) {
+function fixture(t,notesOnly=false) {
   const dir = mkdtempSync(join(tmpdir(), 'asodock-quickstart-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
@@ -40,8 +40,9 @@ function fixture(t) {
   put('fastlane/metadata/en-US/subtitle.txt', 'Daily Planner');
   put('aso/rank-scope.json', JSON.stringify(inlineScope(inputs)));
   const base = commit();
-  put('fastlane/metadata/en-US/subtitle.txt', 'Daily Organizer');
-  put('aso/rank-scope.json', '{}');
+  if (notesOnly) put('fastlane/metadata/en-US/release_notes.txt','A smaller update.');
+  else put('fastlane/metadata/en-US/subtitle.txt', 'Daily Organizer');
+  if (!notesOnly) put('aso/rank-scope.json', '{}');
   const head = commit();
   put('event.json', JSON.stringify({pull_request:{number:1,base:{sha:base},head:{repo:{full_name:'example/app'}}}}));
   const run = (event, env, allow = false) => {
@@ -62,7 +63,7 @@ function fixture(t) {
       };`;
     put('requests','');
     const child = spawnSync(process.execPath, ['action.mjs'], {encoding:'utf8',timeout:15000,
-      env:{...childEnv,...options,...env,NODE_OPTIONS:'--import=data:text/javascript;base64,'+Buffer.from(hook).toString('base64')}});
+      env:{...childEnv,...options,INPUT_SHOW_PUBLIC_PHRASES:'true',...env,NODE_OPTIONS:'--import=data:text/javascript;base64,'+Buffer.from(hook).toString('base64')}});
     return {code:child.status,stderr:child.stderr,summary:readFileSync(summary,'utf8'),result:readFileSync(output,'utf8').trim(),
       calls:readFileSync(join(dir,'requests'),'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line))};
   };
@@ -135,4 +136,22 @@ test('intact inline coverage sends nothing and the ranked-removal gate remains o
   assert.equal(blocked.code,1);
   assert.match(blocked.summary,/Recheck/);
   assert.match(blocked.stderr,/removed protected term/);
+});
+
+test('skip a notes-only commit even if the requested metadata folder is incomplete',t=>{
+  const {run}=fixture(t,true);
+  const review=run('pull_request',{...inputs,INPUT_METADATA_PATH:'missing',INPUT_ALLOW_PUBLIC:'true'});
+  assert.equal(review.result,'result=no-covered-term-lost');
+  assert.match(review.summary,/Release notes only/);
+  assert.deepEqual(review.calls,[]);
+});
+test('default summary omits phrases and draft words for setup, offline and live checks',t=>{
+  const {run}=fixture(t);
+  for(const [event,live] of [['workflow_dispatch',false],['pull_request',false],['pull_request',true]]){
+    const review=run(event,{INPUT_ALLOW_PUBLIC:String(live),INPUT_SHOW_PUBLIC_PHRASES:''},live);
+    assert.equal(review.code,0);
+    assert.match(review.summary,/Phrase 1/);
+    assert.doesNotMatch(review.summary,/daily|planner|organizer/i);
+    assert.equal(review.calls.length,Number(live));
+  }
 });

@@ -29,6 +29,10 @@ inputs:
   scope_path:
     description: Path to the protected App Store terms and storefront in the PR base commit.
     default: aso/rank-scope.json
+  show_public_phrases:
+    description: Show approved public phrases and missing words in workflow summaries or opt-in comments.
+    required: false
+    default: 'false'
   include_recheck_links:
     description: Add a public ASODock recheck URL with app ID, country and one affected term per link.
     required: false

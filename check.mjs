@@ -6,7 +6,10 @@ const [beforePath, afterPath, scopePath, ...options] = process.argv.slice(2);
 const API = 'https://asodock.com/api/v1/public/ranks';
 const fields = ['title', 'subtitle', 'keywordField'];
 const output = result => console.log(JSON.stringify(result, null, 2));
-const readJson = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/u, ''));
+const readJson = async path => {
+  try { return JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/u, '')); }
+  catch { throw Error('Expected a readable UTF-8 JSON file.'); }
+};
 const words = value => value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
 
 const fastlaneNames = { title: 'name.txt', subtitle: 'subtitle.txt', keywordField: 'keywords.txt' };
@@ -93,14 +96,17 @@ async function storefrontEvidence(scope, appId, keywords) {
     await delay(delaySeconds * 1000);
     response = await request();
   }
-  const result = await response.json();
-  if (!response.ok && !Array.isArray(result?.observations)) {
+  const result = await response.json().catch(()=>null);
+  if (!response.ok) {
     if (response.status === 429 && result?.retryScope === 'service' && scope.appleCatalogOnServiceLimit === true) {
       return directCatalogEvidence(appId, scope.country, keywords);
     }
-    const retry = response.headers.get('Retry-After') ?? result?.retryAfterSeconds;
-    throw new Error('Public rank lookup returned HTTP ' + response.status +
-      (retry ? '. Retry after ' + retry + ' seconds.' : '.'));
+    const retry = Number(response.headers.get('Retry-After') ?? result?.retryAfterSeconds);
+    if (Number.isSafeInteger(retry) && retry > 0) {
+      return {id:appId, country:scope.country,store:'ios',retryAfterSeconds:retry,
+        observations:keywords.map(keyword=>({keyword,dataStatus:'deferred',rank:null}))};
+    }
+    throw new Error('Public rank lookup returned HTTP ' + response.status + '.');
   }
   return result;
 }
@@ -186,13 +192,14 @@ async function review() {
       ...check, rank, dataStatus: observed && !validRank ? 'invalid-observation' : (observation?.dataStatus ?? 'missing'),
       source: observation?.source ?? null,
       checkedAt: observation?.checkedAt ?? null, observedDepth: observation?.observedDepth ?? null,
+      ...(observation?.pageLanguage?.reported || observation?.locale ? {language:observation.pageLanguage?.reported ?? observation.locale} : {}),
       basis: observation?.basis ?? null
     };
   });
   const ranked = results.some(row => row.rank !== null);
   output({
     result: ranked ? 'ranked-term-needs-review' : 'ranking-evidence-needs-review',
-    appId, country, evidence: evidencePath ? 'saved' : 'public-api', checks: results,
+    appId, country, store:'ios', metadataLocale:fastlane?(scope.fastlane?.locale ?? 'en-US'):null, evidence: evidencePath ? 'saved' : 'public-api', checks: results,
     ...(evidence.retryAfterSeconds > 0 ? { retryAfterSeconds: evidence.retryAfterSeconds } : {})
   });
   return ranked ? 1 : 2;
